@@ -1,0 +1,16 @@
+[package]
+name = "hum_midi"
+version = "0.1.0"
+edition = "2024"
+authors = ["Alex Baker"]
+description = "Native MIDI I/O for Hum powered by midir (Dart FFI)"
+homepage = "https://alxbkr.xyz"
+repository = "https://github.com/alexobviously/hum/tree/main/packages/hum_midi/rust"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+midir = "0.10"
