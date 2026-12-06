@@ -10,4 +10,5 @@ workspace:
   - packages/hum_cpal
   - packages/hum_flutter
   - packages/hum_flutter/example
+  - packages/hum_midi
   - packages/hum_web
