@@ -1,6 +1,6 @@
 name: hum_midi
 description: Cross-platform hardware and virtual MIDI I/O for Hum powered by Rust midir on desktop/iOS and Web MIDI on browsers.
-version: 0.1.0
+version: 0.1.1
 resolution: workspace
 homepage: https://alxbkr.xyz
 repository: https://github.com/alexobviously/hum/tree/main/packages/hum_midi
