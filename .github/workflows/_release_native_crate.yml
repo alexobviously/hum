@@ -1,0 +1,145 @@
+name: Release Native Crate (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Package name under packages/ (e.g. hum_codecs)
+        required: true
+        type: string
+      version:
+        description: Semantic version without leading v (e.g. 0.1.1)
+        required: true
+        type: string
+      include_android:
+        description: Whether to build Android NDK targets
+        required: false
+        default: true
+        type: boolean
+      install_alsa:
+        description: Whether Linux builds need libasound2-dev
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-apple:
+    name: Build (macOS + iOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/build-rust-cdylib
+        with:
+          crate_dir: packages/${{ inputs.package }}/rust
+          crate_name: ${{ inputs.package }}
+          cache_key: apple
+          targets: |
+            aarch64-apple-darwin:lib${{ inputs.package }}_macos_arm64.dylib
+            x86_64-apple-darwin:lib${{ inputs.package }}_macos_x64.dylib
+            aarch64-apple-ios:lib${{ inputs.package }}_ios_arm64.dylib
+            aarch64-apple-ios-sim:lib${{ inputs.package }}_ios_sim_arm64.dylib
+            x86_64-apple-ios-sim:lib${{ inputs.package }}_ios_sim_x64.dylib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.package }}-apple
+          path: dist/*
+          if-no-files-found: error
+
+  build-linux:
+    name: Build (Linux + Android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/build-rust-cdylib
+        with:
+          crate_dir: packages/${{ inputs.package }}/rust
+          crate_name: ${{ inputs.package }}
+          cache_key: linux
+          install_alsa: ${{ inputs.install_alsa }}
+          targets: |
+            x86_64-unknown-linux-gnu:lib${{ inputs.package }}_linux_x64.so
+            ${{ inputs.include_android && format('aarch64-linux-android:lib{0}_android_arm64.so:arm64-v8a', inputs.package) || '' }}
+            ${{ inputs.include_android && format('armv7-linux-androideabi:lib{0}_android_arm.so:armeabi-v7a', inputs.package) || '' }}
+            ${{ inputs.include_android && format('x86_64-linux-android:lib{0}_android_x64.so:x86_64', inputs.package) || '' }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.package }}-linux
+          path: dist/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/build-rust-cdylib
+        with:
+          crate_dir: packages/${{ inputs.package }}/rust
+          crate_name: ${{ inputs.package }}
+          cache_key: windows
+          targets: |
+            x86_64-pc-windows-msvc:${{ inputs.package }}_windows_x64.dll
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.package }}-windows
+          path: dist/*
+          if-no-files-found: error
+
+  publish-draft-release:
+    name: Create draft GitHub Release
+    needs: [build-apple, build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: ${{ inputs.package }}-*
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums and Dart hash table
+        id: hashes
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum * | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          {
+            echo "### Prebuilt hashes for \`${{ inputs.package }}\` v${{ inputs.version }}"
+            echo ""
+            echo "Paste into \`packages/${{ inputs.package }}/hook/prebuilt_hashes.dart\`:"
+            echo ""
+            echo '```dart'
+            echo "const prebuiltVersion = '${{ inputs.version }}';"
+            echo ""
+            echo "const prebuiltAssetHashes = <String, String>{"
+            while read -r hash file; do
+              echo "  '$file': '$hash',"
+            done < SHA256SUMS.txt
+            echo "};"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.package }}-v${{ inputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --draft \
+              --title "${{ inputs.package }} v${{ inputs.version }}" \
+              --notes "Prebuilt native binaries for \`${{ inputs.package }}\` v${{ inputs.version }}."
+          fi

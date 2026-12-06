@@ -1,0 +1,148 @@
+name: Build Rust cdylib
+description: Compiles a Hum Rust crate into release dynamic libraries for one or more target triples on a single runner.
+
+inputs:
+  crate_dir:
+    description: Directory containing Cargo.toml (e.g. packages/hum_codecs/rust)
+    required: true
+  crate_name:
+    description: Rust crate/library name (e.g. hum_codecs)
+    required: true
+  targets:
+    description: >-
+      Newline-separated list of target specs in the form
+      `target_triple:artifact_name` or `target_triple:artifact_name:android_abi`.
+    required: true
+  cache_key:
+    description: Optional suffix for the Cargo cache key (e.g. apple, linux, windows)
+    required: false
+    default: ""
+  install_alsa:
+    description: Install libasound2-dev on Linux
+    required: false
+    default: "false"
+  rust_toolchain:
+    description: Rust toolchain version (keep in sync with rust-toolchain.toml)
+    required: false
+    default: "1.100.0"
+  out_dir:
+    description: Directory where renamed artifacts are placed
+    required: false
+    default: "dist"
+
+runs:
+  using: composite
+  steps:
+    - name: Parse target specs
+      id: parse
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        rust_targets=""
+        has_android="false"
+        has_linux_native="false"
+
+        while IFS=: read -r target artifact abi; do
+          target="${target//$'\r'/}"
+          artifact="${artifact//$'\r'/}"
+          abi="${abi//$'\r'/}"
+          [[ -z "$target" ]] && continue
+
+          if [[ -n "$rust_targets" ]]; then
+            rust_targets="${rust_targets},${target}"
+          else
+            rust_targets="${target}"
+          fi
+
+          if [[ -n "$abi" ]]; then
+            has_android="true"
+          elif [[ "$target" == *"-linux-"* ]]; then
+            has_linux_native="true"
+          fi
+        done <<< "$TARGETS"
+
+        echo "rust_targets=$rust_targets" >> "$GITHUB_OUTPUT"
+        echo "has_android=$has_android" >> "$GITHUB_OUTPUT"
+        echo "has_linux_native=$has_linux_native" >> "$GITHUB_OUTPUT"
+
+    - name: Install Linux audio headers (ALSA)
+      if: runner.os == 'Linux' && inputs.install_alsa == 'true' && steps.parse.outputs.has_linux_native == 'true'
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+
+    - name: Setup Rust toolchain
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.rust_toolchain }}
+        targets: ${{ steps.parse.outputs.rust_targets }}
+
+    - name: Cache Cargo dependencies
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ${{ inputs.crate_dir }}
+        key: ${{ inputs.crate_name }}-${{ inputs.cache_key }}
+
+    - name: Install cargo-ndk
+      if: steps.parse.outputs.has_android == 'true'
+      shell: bash
+      run: cargo install --locked cargo-ndk
+
+    - name: Build cdylibs
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+        CRATE_DIR: ${{ inputs.crate_dir }}
+        CRATE_NAME: ${{ inputs.crate_name }}
+        OUT_DIR: ${{ inputs.out_dir }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$OUT_DIR"
+
+        while IFS=: read -r target artifact abi; do
+          target="${target//$'\r'/}"
+          artifact="${artifact//$'\r'/}"
+          abi="${abi//$'\r'/}"
+          [[ -z "$target" ]] && continue
+
+          echo "::group::Building $target -> $artifact"
+          if [[ -n "$abi" ]]; then
+            cargo ndk \
+              --manifest-path "${CRATE_DIR}/Cargo.toml" \
+              -t "$abi" \
+              -o "${OUT_DIR}/jniLibs" \
+              build --release
+            cp "${OUT_DIR}/jniLibs/${abi}/lib${CRATE_NAME}.so" "${OUT_DIR}/${artifact}"
+            rm -rf "${OUT_DIR}/jniLibs"
+          else
+            cargo build \
+              --manifest-path "${CRATE_DIR}/Cargo.toml" \
+              --release \
+              --target "$target"
+
+            TARGET_DIR="${CRATE_DIR}/target/${target}/release"
+            if [[ "$target" == *"-windows-"* ]]; then
+              SRC="${TARGET_DIR}/${CRATE_NAME}.dll"
+            elif [[ "$target" == *"-apple-"* ]]; then
+              SRC="${TARGET_DIR}/lib${CRATE_NAME}.dylib"
+            else
+              SRC="${TARGET_DIR}/lib${CRATE_NAME}.so"
+            fi
+
+            cp "$SRC" "${OUT_DIR}/${artifact}"
+
+            if [[ "$target" == *"-apple-"* ]]; then
+              install_name_tool -id "@rpath/${artifact}" "${OUT_DIR}/${artifact}"
+            fi
+          fi
+          echo "::endgroup::"
+        done <<< "$TARGETS"
+
+    - name: Print SHA-256
+      shell: bash
+      run: |
+        if command -v sha256sum >/dev/null 2>&1; then
+          sha256sum "${{ inputs.out_dir }}"/*
+        else
+          shasum -a 256 "${{ inputs.out_dir }}"/*
+        fi
