@@ -431,6 +431,159 @@ impl HumCaptureHandle {
     }
 }
 
+/// Creates and starts an input capture stream for `device_id`, or the default
+/// input device when `device_id` is null.
+///
+/// # Safety
+/// - `device_id` must be null or point to a valid NUL-terminated UTF-8 C string.
+/// - `out_error` must be null or point to writable aligned `*mut c_char` storage.
+///   Any non-null string written to `*out_error` must be freed via
+///   `hum_cpal_free_string`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_capture_create(
+    device_id: *const std::ffi::c_char,
+    sample_rate: u32,
+    channels: u32,
+    buffer_frames: u32,
+    hardware_buffer_frames: u32,
+    out_error: *mut *mut std::ffi::c_char,
+) -> *mut HumCaptureHandle {
+    unsafe { crate::ffi::clear_out_error(out_error) };
+
+    let device_id = match unsafe { crate::ffi::c_str_opt(device_id) } {
+        Ok(id) => id,
+        Err(msg) => {
+            unsafe { crate::ffi::write_out_error(out_error, &msg) };
+            return std::ptr::null_mut();
+        }
+    };
+
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        HumCaptureHandle::create(
+            device_id,
+            sample_rate,
+            channels,
+            buffer_frames,
+            hardware_buffer_frames,
+        )
+    })) {
+        Ok(Ok(handle)) => Box::into_raw(Box::new(handle)),
+        Ok(Err(msg)) => {
+            unsafe { crate::ffi::write_out_error(out_error, &msg) };
+            std::ptr::null_mut()
+        }
+        Err(_) => {
+            unsafe {
+                crate::ffi::write_out_error(
+                    out_error,
+                    "Unexpected panic creating cpal capture",
+                )
+            };
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Returns how many whole frames are buffered and ready to read without blocking.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_capture_create].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_capture_available_read(
+    handle: *const HumCaptureHandle,
+) -> u32 {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return 0;
+    };
+    handle.available_read_frames()
+}
+
+/// Reads up to `frames` interleaved `f32` frames from the capture ring buffer.
+///
+/// # Safety
+/// - `handle` must be null or a live pointer returned by [hum_cpal_capture_create]
+///   and not mutated concurrently on another thread.
+/// - If `handle` and `data` are non-null and `frames > 0`, `data` must point to at
+///   least `frames * channels` writable `f32` elements.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_capture_read(
+    handle: *mut HumCaptureHandle,
+    data: *mut f32,
+    frames: u32,
+) -> u32 {
+    let Some(handle) = (unsafe { handle.as_mut() }) else {
+        return 0;
+    };
+    if data.is_null() || frames == 0 {
+        return 0;
+    }
+    let Some(sample_count) = (frames as usize).checked_mul(handle.channels())
+    else {
+        return 0;
+    };
+    let slice = unsafe { std::slice::from_raw_parts_mut(data, sample_count) };
+    handle.read_frames(slice)
+}
+
+/// Returns `true` if the handle is null or the capture stream stopped unexpectedly.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_capture_create].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_capture_is_stopped(
+    handle: *const HumCaptureHandle,
+) -> bool {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return true;
+    };
+    handle.is_stopped()
+}
+
+/// Returns the capture stream error message if one occurred and clears it.
+///
+/// Non-null return values must be freed with `hum_cpal_free_string`.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_capture_create].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_capture_take_error(
+    handle: *const HumCaptureHandle,
+) -> *mut std::ffi::c_char {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return std::ptr::null_mut();
+    };
+    match handle.take_error() {
+        Some(err) => crate::ffi::into_c_string(&err),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Returns the number of hardware callback overruns observed so far.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_capture_create].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_capture_overruns(
+    handle: *const HumCaptureHandle,
+) -> u64 {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return 0;
+    };
+    handle.overruns()
+}
+
+/// Stops and frees a capture handle. No-op when `handle` is null.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_capture_create]
+/// that has not already been closed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_capture_close(handle: *mut HumCaptureHandle) {
+    if !handle.is_null() {
+        unsafe { drop(Box::from_raw(handle)) };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

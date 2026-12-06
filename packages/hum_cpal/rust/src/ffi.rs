@@ -71,3 +71,12 @@ pub unsafe fn free_c_string(ptr: *mut c_char) {
         unsafe { drop(CString::from_raw(ptr)) };
     }
 }
+
+/// Frees a C string allocated by Rust (such as `hum_cpal_probe_devices_json`).
+///
+/// # Safety
+/// `ptr` must be null or a live pointer returned by `hum_cpal_*`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_free_string(ptr: *mut c_char) {
+    unsafe { free_c_string(ptr) };
+}

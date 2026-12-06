@@ -182,6 +182,15 @@ pub fn probe_devices_json() -> Result<String, serde_json::Error> {
     })
 }
 
+/// Probes the default cpal host and returns a newly allocated UTF-8 JSON string.
+///
+/// The returned pointer must be freed with `hum_cpal_free_string`. Returns null
+/// on serialization failure or panic.
+#[unsafe(no_mangle)]
+pub extern "C" fn hum_cpal_probe_devices_json() -> *mut std::ffi::c_char {
+    crate::ffi::run_string_ffi(probe_devices_json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
