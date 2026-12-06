@@ -16,6 +16,7 @@ Bluetooth A2DP requires a larger `bufferFrames` param, because the burst size ca
 - **`CpalAudioInput`** — live hardware microphone/interface capture (`f32` preferred with automatic `i32`/`i16`/`u16` → `f32` conversion).
 - **`CpalHostSnapshot.probe()`** — enumerate host audio devices, default input/output, supported sample rates, channel counts, and buffer ranges.
 - **`hardwareBufferFrames`** — optional fixed OS hardware period (`BufferSize::Fixed(n)`) for low-latency monitoring/pedalboards.
+- **`threadPriority`** — promotes the Dart audio worker thread for lower jitter and P-core scheduling by default (`CpalThreadPriority.userInteractive` → `QOS_CLASS_USER_INTERACTIVE` on macOS/iOS, `THREAD_PRIORITY_HIGHEST` on Windows, `THREAD_PRIORITY_AUDIO` on Android; pass `threadPriority: .normal` to opt out).
 
 ## Usage
 

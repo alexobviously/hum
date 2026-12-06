@@ -7,6 +7,21 @@ import 'package:hum/hum.dart';
 import 'cpal_bindings.dart';
 import 'cpal_playback_pacer.dart';
 
+/// OS scheduling priority hint applied to the Dart audio worker thread while a
+/// [CpalAudioOutput] stream is active.
+enum CpalThreadPriority(
+  /// Integer code passed to `hum_cpal_set_thread_priority`
+  final int wireValue,
+) {
+  /// Leave the OS thread scheduling priority unchanged.
+  normal(0),
+
+  /// High-priority interactive scheduling (`QOS_CLASS_USER_INTERACTIVE` on
+  /// macOS/iOS), keeping the audio worker on a Performance core and reducing
+  /// background preemption spikes.
+  userInteractive(1),
+}
+
 /// Immutable, isolate-sendable configuration descriptor for an [AudioOutput]
 /// that streams audio to a native `cpal` hardware playback device.
 ///
@@ -26,6 +41,7 @@ class const CpalAudioOutput({
   final String? deviceId,
   final int bufferFrames = 2048,
   final int? hardwareBufferFrames,
+  final CpalThreadPriority threadPriority = .userInteractive,
 }) extends AudioOutput {
   this
     : assert(numChannels > 0, 'numChannels must be positive'),
@@ -49,6 +65,7 @@ class const CpalAudioOutput({
     deviceId: deviceId,
     bufferFrames: bufferFrames,
     hardwareBufferFrames: hardwareBufferFrames,
+    threadPriority: threadPriority,
   );
 }
 
@@ -63,11 +80,13 @@ class CpalAudioOutputDriver({
   final String? deviceId,
   final int bufferFrames = 2048,
   final int? hardwareBufferFrames,
+  final CpalThreadPriority threadPriority = .userInteractive,
 }) extends AudioOutputDriver {
   Pointer<HumPlaybackHandle> _handle = nullptr;
   Pointer<Float> _nativeBuffer = nullptr;
   Float32List? _nativeView;
   bool _isClosed = false;
+  bool _boostedPriority = false;
 
   /// Whether the native `cpal` stream handle is currently open.
   bool get isOpen => _handle != nullptr;
@@ -151,6 +170,10 @@ class CpalAudioOutputDriver({
       _nativeView = nativeBuffer.asTypedList(totalSamples);
       _handle = handle;
       handle = nullptr;
+      if (threadPriority != .normal) {
+        humCpalSetThreadPriority(threadPriority.wireValue);
+        _boostedPriority = true;
+      }
     } finally {
       if (handle != nullptr) {
         humCpalPlaybackClose(handle);
@@ -183,6 +206,12 @@ class CpalAudioOutputDriver({
   void write(List<Float32List> channels) {
     final handle = _handle;
     if (_isClosed || handle == nullptr) return;
+
+    if (threadPriority != .normal) {
+      // Fast thread-local check in Rust (~2 ns) ensures any OS thread in Dart's
+      // shared isolate pool that wakes up for playback is promoted once.
+      humCpalSetThreadPriority(threadPriority.wireValue);
+    }
 
     if (humCpalPlaybackIsStopped(handle)) {
       _throwStreamError(handle);
@@ -224,6 +253,10 @@ class CpalAudioOutputDriver({
     _nativeView = null;
 
     humCpalPlaybackClose(handle);
+    if (_boostedPriority) {
+      _boostedPriority = false;
+      humCpalSetThreadPriority(CpalThreadPriority.normal.wireValue);
+    }
     if (nativeBuffer != nullptr) {
       calloc.free(nativeBuffer);
     }

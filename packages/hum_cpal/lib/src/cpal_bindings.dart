@@ -21,6 +21,17 @@ external Pointer<Utf8> humCpalProbeDevicesJson();
 @Native<Void Function(Pointer<Utf8>)>(symbol: 'hum_cpal_free_string')
 external void humCpalFreeString(Pointer<Utf8> ptr);
 
+/// Hints the OS scheduling priority of the calling thread.
+///
+/// `level`: `0` = normal/default, `1` = user-interactive (`QOS_CLASS_USER_INTERACTIVE`
+/// on macOS/iOS, pinning the audio worker isolate to a Performance core).
+/// Returns `0` on success (or no-op on platforms without QoS hints).
+@Native<Int32 Function(Uint32)>(
+  isLeaf: true,
+  symbol: 'hum_cpal_set_thread_priority',
+)
+external int humCpalSetThreadPriority(int level);
+
 /// Opens and starts a float32 cpal output stream backed by an `rtrb` buffer.
 ///
 /// Passing `nullptr` for [deviceId] selects the host's default output device.
