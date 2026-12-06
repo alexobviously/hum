@@ -1,0 +1,21 @@
+name: synth
+description: Low-latency interactive MIDI synthesizer CLI built with hum, hum_cpal, and hum_midi.
+version: 0.0.1
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  args: ^2.7.0
+  hum:
+    path: ../../packages/hum
+  hum_cpal:
+    path: ../../packages/hum_cpal
+  hum_midi:
+    path: ../../packages/hum_midi
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

@@ -12,3 +12,4 @@ workspace:
   - packages/hum_flutter/example
   - packages/hum_midi
   - packages/hum_web
+  - examples/synth
