@@ -37,7 +37,9 @@ void main(List<String> args) async {
     }
 
     final cacheFile = File.fromUri(
-      input.outputDirectoryShared.resolve('prebuilt/$prebuiltVersion/$fileName'),
+      input.outputDirectoryShared.resolve(
+        'prebuilt/$prebuiltVersion/$fileName',
+      ),
     );
     final file = await ensurePrebuiltBinary(
       downloadUri: githubReleaseAssetUri(
