@@ -13,6 +13,12 @@ class const _ApplyDiffMessage(final GraphDiff diff)
 class const _UpdateParamMessage(final int nodeId, final Object params)
     extends _HostToEngineMessage;
 
+class const _SendEventMessage(
+  final int nodeId,
+  final Object event,
+  final int sampleOffset,
+) extends _HostToEngineMessage;
+
 class const _LoadBufferMessage({
   required final BufferId id,
   required final int sampleRate,
@@ -296,6 +302,8 @@ void _audioWorkerEntry(
         engine.applyDiff(diff);
       case _UpdateParamMessage(:final nodeId, :final params):
         engine.updateParam(nodeId, params);
+      case _SendEventMessage(:final nodeId, :final event, :final sampleOffset):
+        engine.sendEvent(nodeId, event, sampleOffset: sampleOffset);
       case _LoadBufferMessage(
         :final id,
         :final sampleRate,
@@ -456,6 +464,7 @@ class IsolateAudioHost._({
   final StreamController<AudioPlaybackError> _errorController =
       StreamController<AudioPlaybackError>.broadcast();
   final TelemetryRegistry _telemetry = TelemetryRegistry();
+  late final EventRegistry _events = EventRegistry(sendEventById);
   GraphSnapshot _currentSnapshot = .empty;
   int _nextBufferId = 1;
   bool _isDisposed = false;
@@ -545,6 +554,7 @@ class IsolateAudioHost._({
 
     _currentSnapshot = diff.snapshot;
     _telemetry.onGraphDiff(diff);
+    _events.onGraphDiff(diff);
     return const [];
   }
 
@@ -566,6 +576,30 @@ class IsolateAudioHost._({
   @override
   TelemetryChannel<T>? telemetryOf<T>(TelemetryNode<T> node) =>
       _telemetry.channelFor(_currentSnapshot, node);
+
+  @override
+  EventChannel<T>? eventsFor<T extends Object>(
+    EventNode<T, EventReceiver<T>> node,
+  ) => _events.channelFor(_currentSnapshot, node);
+
+  @override
+  bool sendEvent<T extends Object>(
+    EventNode<T, EventReceiver<T>> node,
+    T event, {
+    int sampleOffset = 0,
+  }) {
+    if (_isDisposed) return false;
+    final id = _currentSnapshot.nodeIds[node];
+    if (id == null) return false;
+    _engineSendPort.send(_SendEventMessage(id, event, sampleOffset));
+    return true;
+  }
+
+  @override
+  void sendEventById(int nodeId, Object event, {int sampleOffset = 0}) {
+    if (_isDisposed) return;
+    _engineSendPort.send(_SendEventMessage(nodeId, event, sampleOffset));
+  }
 
   @override
   BufferHandle loadBuffer(AudioBuffer buffer) {
@@ -841,6 +875,7 @@ class IsolateAudioHost._({
     await _hostPortSub.cancel();
     _hostReceivePort.close();
     await _telemetry.dispose();
+    _events.dispose();
     await _errorController.close();
     _isolate.kill();
   }

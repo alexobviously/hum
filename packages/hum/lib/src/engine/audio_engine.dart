@@ -206,6 +206,23 @@ class AudioEngine({
     _processors[nodeId]?.update(params);
   }
 
+  /// Delivers a discrete [event] to the [EventReceiver] processor at [nodeId].
+  ///
+  /// [sampleOffset] is clamped to `[0, context.vectorSize - 1]`. Ignored if
+  /// [nodeId] is not registered or its processor does not implement
+  /// [EventReceiver].
+  void sendEvent(int nodeId, Object event, {int sampleOffset = 0}) {
+    final processor = _processors[nodeId];
+    if (processor case final EventReceiver<dynamic> receiver) {
+      final offset = sampleOffset <= 0
+          ? 0
+          : (sampleOffset >= context.vectorSize
+                ? context.vectorSize - 1
+                : sampleOffset);
+      receiver.onEvent(event, offset);
+    }
+  }
+
   /// Processes one block of audio across all scheduled nodes.
   ///
   /// Zero heap allocations occur during this call.

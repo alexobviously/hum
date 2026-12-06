@@ -55,6 +55,29 @@ abstract class const AudioHost() {
   /// [setGraph] updates as long as `GraphDiff` retains the underlying node.
   TelemetryChannel<T>? telemetryOf<T>(TelemetryNode<T> node);
 
+  /// Returns a typed [EventChannel] for pushing host-to-engine events to
+  /// [node] in the active graph, or `null` if [node] is not part of
+  /// [currentSnapshot].
+  ///
+  /// Channels are keyed by compiled `nodeId` and survive declarative
+  /// [setGraph] updates as long as `GraphDiff` retains the underlying node.
+  EventChannel<T>? eventsFor<T extends Object>(
+    EventNode<T, EventReceiver<T>> node,
+  );
+
+  /// Sends a single [event] to [node] in the active graph.
+  ///
+  /// Returns `true` if [node] is part of [currentSnapshot] and the event was
+  /// dispatched, or `false` otherwise.
+  bool sendEvent<T extends Object>(
+    EventNode<T, EventReceiver<T>> node,
+    T event, {
+    int sampleOffset = 0,
+  });
+
+  /// Sends a raw [event] directly to the processor with compiled [nodeId].
+  void sendEventById(int nodeId, Object event, {int sampleOffset = 0});
+
   /// Registers [buffer] with the underlying [AudioEngine] and returns a
   /// lightweight [BufferHandle] for use in audio nodes (e.g. [SamplePlayer]).
   ///

@@ -9,6 +9,7 @@ class SyncAudioHost({
   final Duration telemetryInterval = const Duration(milliseconds: 20),
 }) extends AudioHost {
   final TelemetryRegistry _telemetry = TelemetryRegistry();
+  late final EventRegistry _events = EventRegistry(sendEventById);
   late final AudioEngine _engine = AudioEngine(
     context: context,
     telemetryInterval: telemetryInterval,
@@ -68,6 +69,7 @@ class SyncAudioHost({
 
     _currentSnapshot = diff.snapshot;
     _telemetry.onGraphDiff(diff);
+    _events.onGraphDiff(diff);
     return const [];
   }
 
@@ -87,6 +89,30 @@ class SyncAudioHost({
   @override
   TelemetryChannel<T>? telemetryOf<T>(TelemetryNode<T> node) =>
       _telemetry.channelFor(_currentSnapshot, node);
+
+  @override
+  EventChannel<T>? eventsFor<T extends Object>(
+    EventNode<T, EventReceiver<T>> node,
+  ) => _events.channelFor(_currentSnapshot, node);
+
+  @override
+  bool sendEvent<T extends Object>(
+    EventNode<T, EventReceiver<T>> node,
+    T event, {
+    int sampleOffset = 0,
+  }) {
+    if (_isDisposed) return false;
+    final id = _currentSnapshot.nodeIds[node];
+    if (id == null) return false;
+    _engine.sendEvent(id, event, sampleOffset: sampleOffset);
+    return true;
+  }
+
+  @override
+  void sendEventById(int nodeId, Object event, {int sampleOffset = 0}) {
+    if (_isDisposed) return;
+    _engine.sendEvent(nodeId, event, sampleOffset: sampleOffset);
+  }
 
   @override
   BufferHandle loadBuffer(AudioBuffer buffer) {
@@ -334,6 +360,7 @@ class SyncAudioHost({
     await stopPlayback();
     await _engine.dispose();
     await _telemetry.dispose();
+    _events.dispose();
     await _errorController.close();
   }
 }
