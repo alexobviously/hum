@@ -75,9 +75,6 @@ Future<MidiInputConnection> openInputImpl(
       break;
     }
   }
-  if (target == null && port.index != null && port.index! < inputs.length) {
-    target = inputs[port.index!];
-  }
   if (target == null) {
     throw MidiException('Web MIDI input port not found: ${port.name}');
   }
@@ -104,9 +101,6 @@ Future<MidiOutputConnection> openOutputImpl(
       target = output;
       break;
     }
-  }
-  if (target == null && port.index != null && port.index! < outputs.length) {
-    target = outputs[port.index!];
   }
   if (target == null) {
     throw MidiException('Web MIDI output port not found: ${port.name}');
