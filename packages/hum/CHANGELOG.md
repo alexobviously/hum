@@ -1,4 +1,6 @@
 ## 0.1.4
+* `EventChannel` system for event-driven data (MIDI, OSC, etc) that processors in the engine can receive directly, without a graph rebuild.
+* MIDI: `MidiMessage` class, parsing, and `MidiReceiver` node (mono & polyphonic). See also: [hum_midi](https://pub.dev/packages/hum_midi).
 * New nodes: `MidSideEncode`, `MidSideDecode`, `StereoWidth`, `BiquadFilter` (cytomic-style TPT filter).
 * Fixed `SmoothedValue` not smoothing when first configured with 44.1 kHz and a 0.05 s ramp.
 
