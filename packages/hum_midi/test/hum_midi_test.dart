@@ -10,8 +10,7 @@ import 'package:hum_midi/hum_midi.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final hasMidiBackend =
-      !Platform.isLinux || File('/dev/snd/seq').existsSync();
+  final hasMidiBackend = !Platform.isLinux || File('/dev/snd/seq').existsSync();
   final midiSkip = hasMidiBackend
       ? false
       : 'No ALSA sequencer device (/dev/snd/seq) on this Linux host';
