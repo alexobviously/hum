@@ -111,7 +111,7 @@ runs:
             (
               cd "$CRATE_DIR"
               cargo ndk \
-                -p 26 \
+                --platform 26 \
                 -t "$abi" \
                 -o "${ABS_OUT_DIR}/jniLibs" \
                 build --release
