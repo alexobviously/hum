@@ -117,7 +117,7 @@ jobs:
           {
             echo "### Prebuilt hashes for \`${{ inputs.package }}\` v${{ inputs.version }}"
             echo ""
-            echo "Paste into \`packages/${{ inputs.package }}/hook/prebuilt_hashes.dart\`:"
+            echo "Paste into \`packages/${{ inputs.package }}/lib/src/hook/prebuilt_hashes.dart\`:"
             echo ""
             echo '```dart'
             echo "const prebuiltVersion = '${{ inputs.version }}';"

@@ -2,10 +2,9 @@ import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
+import 'package:hum_codecs/src/hook/prebuilt.dart';
+import 'package:hum_codecs/src/hook/prebuilt_hashes.dart';
 import 'package:native_toolchain_rust/native_toolchain_rust.dart';
-
-import 'prebuilt.dart';
-import 'prebuilt_hashes.dart';
 
 const _assetName = 'src/codec_bindings.dart';
 

@@ -6,9 +6,8 @@ import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:crypto/crypto.dart';
+import 'package:hum_codecs/src/hook/prebuilt.dart';
 import 'package:test/test.dart';
-
-import '../hook/prebuilt.dart';
 
 void main() {
   group('prebuiltArtifactName', () {
