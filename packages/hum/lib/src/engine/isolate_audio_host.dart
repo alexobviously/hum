@@ -66,6 +66,8 @@ class const _TelemetryBatchMessage({
   required final int count,
 }) extends _EngineToHostMessage;
 
+class const _StatsMessage(final EngineStats stats) extends _EngineToHostMessage;
+
 /// Top-level entrypoint for the background audio worker isolate.
 void _audioWorkerEntry(
   ({
@@ -85,6 +87,9 @@ void _audioWorkerEntry(
       args.hostSendPort.send(
         _TelemetryBatchMessage(meta: meta, data: data, count: count),
       );
+    },
+    onStats: (stats) {
+      args.hostSendPort.send(_StatsMessage(stats));
     },
   );
   final context = args.context;
@@ -463,6 +468,9 @@ class IsolateAudioHost._({
 }) extends AudioHost {
   final StreamController<AudioPlaybackError> _errorController =
       StreamController<AudioPlaybackError>.broadcast();
+  final StreamController<EngineStats> _statsController =
+      StreamController<EngineStats>.broadcast();
+  EngineStats? _latestStats;
   final TelemetryRegistry _telemetry = TelemetryRegistry();
   late final EventRegistry _events = EventRegistry(sendEventById);
   GraphSnapshot _currentSnapshot = .empty;
@@ -508,6 +516,8 @@ class IsolateAudioHost._({
           host._handleWorkerPlaybackError(session, error, stackTrace);
         case _TelemetryBatchMessage(:final meta, :final data, :final count):
           host._telemetry.dispatch(meta, data, count);
+        case _StatsMessage(:final stats):
+          host._handleWorkerStats(stats);
       }
     });
 
@@ -649,6 +659,20 @@ class IsolateAudioHost._({
 
   @override
   Stream<AudioPlaybackError> get playbackErrors => _errorController.stream;
+
+  @override
+  Stream<EngineStats> get stats => _statsController.stream;
+
+  @override
+  EngineStats? get latestStats => _latestStats;
+
+  void _handleWorkerStats(EngineStats stats) {
+    if (_isDisposed) return;
+    _latestStats = stats;
+    if (_statsController.hasListener) {
+      _statsController.add(stats);
+    }
+  }
 
   void _handleWorkerPlaybackError(
     int session,
@@ -876,6 +900,7 @@ class IsolateAudioHost._({
     _hostReceivePort.close();
     await _telemetry.dispose();
     _events.dispose();
+    await _statsController.close();
     await _errorController.close();
     _isolate.kill();
   }

@@ -16,6 +16,7 @@ export 'src/core/telemetry.dart';
 export 'src/core/terminal_node.dart';
 export 'src/engine/audio_engine.dart';
 export 'src/engine/audio_host.dart';
+export 'src/engine/engine_stats.dart';
 export 'src/engine/playback_pacer.dart';
 export 'src/engine/sync_audio_host.dart';
 export 'src/io/audio_input.dart';

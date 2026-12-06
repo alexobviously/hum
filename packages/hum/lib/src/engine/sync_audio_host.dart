@@ -14,6 +14,7 @@ class SyncAudioHost({
     context: context,
     telemetryInterval: telemetryInterval,
     onTelemetry: _telemetry.dispatch,
+    onStats: _handleStats,
   );
   GraphSnapshot _currentSnapshot = .empty;
   int _nextBufferId = 1;
@@ -24,6 +25,17 @@ class SyncAudioHost({
   Completer<void>? _playbackCompleter;
   final StreamController<AudioPlaybackError> _errorController =
       StreamController<AudioPlaybackError>.broadcast();
+  final StreamController<EngineStats> _statsController =
+      StreamController<EngineStats>.broadcast();
+  EngineStats? _latestStats;
+
+  void _handleStats(EngineStats stats) {
+    if (_isDisposed) return;
+    _latestStats = stats;
+    if (_statsController.hasListener) {
+      _statsController.add(stats);
+    }
+  }
 
   /// The underlying [AudioEngine] instance.
   AudioEngine get engine => _engine;
@@ -43,6 +55,12 @@ class SyncAudioHost({
 
   @override
   Stream<AudioPlaybackError> get playbackErrors => _errorController.stream;
+
+  @override
+  Stream<EngineStats> get stats => _statsController.stream;
+
+  @override
+  EngineStats? get latestStats => _latestStats;
 
   @override
   List<NodeDiagnostic> setGraph({
@@ -361,6 +379,7 @@ class SyncAudioHost({
     await _engine.dispose();
     await _telemetry.dispose();
     _events.dispose();
+    await _statsController.close();
     await _errorController.close();
   }
 }

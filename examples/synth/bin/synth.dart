@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Directory, File, Platform, exit, stderr, stdout;
+import 'dart:io' show Directory, File, IOSink, Platform, exit, stderr, stdout;
 
 import 'package:args/args.dart';
 import 'package:hum/hum.dart';
@@ -28,6 +28,12 @@ ArgParser _buildParser() => ArgParser()
     abbr: 'b',
     defaultsTo: '512',
     help: 'CPAL ring-buffer size in frames (lower = less latency).',
+  )
+  ..addFlag(
+    'log',
+    abbr: 'l',
+    negatable: false,
+    help: 'Log DSP stats and MIDI events to examples/synth/temp/log.txt.',
   )
   ..addFlag(
     'help',
@@ -67,6 +73,7 @@ Future<void> main(List<String> args) async {
   final voiceCount = (int.tryParse(results.option('voices') ?? '') ?? 6)
       .clamp(1, 16);
   final bufferFrames = int.tryParse(results.option('buffer') ?? '') ?? 512;
+  final enableLog = results.flag('log');
 
   final midiInputs = await HumMidi.listInputs();
   if (midiInputs.isEmpty) {
@@ -95,6 +102,24 @@ Future<void> main(List<String> args) async {
   StreamSubscription<MidiInputEvent>? midiSub;
   StreamSubscription<List<int>>? keySub;
   StreamSubscription<MeterReading>? meterSub;
+  StreamSubscription<EngineStats>? statsSub;
+  IOSink? logSink;
+
+  if (enableLog) {
+    final logFile = _tempFile('log.txt');
+    logFile.parent.createSync(recursive: true);
+    logSink = logFile.openWrite();
+    logSink.writeln(
+      '# hum synth log started ${DateTime.now().toIso8601String()} '
+      '(voices=$voiceCount, buffer=$bufferFrames, sr=$sampleRate)',
+    );
+  }
+
+  void writeLog(String category, String message) {
+    if (logSink == null) return;
+    final ts = DateTime.now().toIso8601String();
+    logSink.writeln('$ts [$category] $message');
+  }
 
   try {
     final selectedPort = await pickMidiInput(
@@ -158,6 +183,7 @@ Future<void> main(List<String> args) async {
     }
 
     void updateGraph() {
+      writeLog('GRAPH', 'setGraph (wavetable=${wavetables[wavetableIdx].$1})');
       host!.setGraph(root: patch.buildGraph());
       schedulePatchSave();
     }
@@ -176,6 +202,7 @@ Future<void> main(List<String> args) async {
     final sustainedNotes = <int>{};
     bool sustainDown = false;
     MeterReading? latestMeter;
+    final dspSmoother = _DspDisplaySmoother();
 
     void renderPlay(StringBuffer buf) {
       void line(String text) => buf.writeln('$text$ansiClearToEndOfLine');
@@ -198,6 +225,7 @@ Future<void> main(List<String> args) async {
         '$ansiGray($sampleRate Hz · $bufferFrames frames · ${cpalSnapshot.hostName})$ansiReset',
       );
       line(' ${ansiGray}Output:$ansiReset   ${_meterBar(latestMeter)}');
+      line(' ${ansiGray}DSP:$ansiReset      ${_formatDspStats(dspSmoother)}');
       line(
         ' ${ansiGray}Notes:$ansiReset    '
         '${_formatActiveNotes(heldNotes, sustainedNotes, sustainDown)}',
@@ -368,9 +396,30 @@ Future<void> main(List<String> args) async {
       if (mode == .play) render();
     });
 
+    statsSub = host.stats.listen((s) {
+      dspSmoother.add(s);
+      if (logSink != null) {
+        final flag = s.overruns > 0
+            ? ' OVERRUN(${s.overruns})'
+            : s.peakPercent >= 55.0
+            ? ' SPIKE'
+            : '';
+        writeLog(
+          'DSP',
+          'avg=${s.avgPercent.toStringAsFixed(1)}% '
+          'peak=${s.peakPercent.toStringAsFixed(1)}% '
+          'avgUs=${s.avgBlockMicros.toStringAsFixed(1)} '
+          'peakUs=${s.peakBlockMicros.toStringAsFixed(1)} '
+          'budgetUs=${s.budgetMicros.toStringAsFixed(1)} '
+          'blocks=${s.blockCount}$flag',
+        );
+      }
+    });
+
     midiSub = midiConn.events.listen((event) {
       final msg = event.message;
       if (msg != null) {
+        writeLog('MIDI', 'ts=${event.timestampMicros}us $msg');
         midiChannel.send(msg);
 
         if (msg case NoteOn(:final note, :final velocity)) {
@@ -634,6 +683,7 @@ Future<void> main(List<String> args) async {
     await keySub?.cancel();
     await midiSub?.cancel();
     await meterSub?.cancel();
+    await statsSub?.cancel();
     await midiConn?.close();
     if (host != null) {
       if (host.isPlaying) {
@@ -641,6 +691,8 @@ Future<void> main(List<String> args) async {
       }
       await host.dispose();
     }
+    await logSink?.flush();
+    await logSink?.close();
     await terminal.dispose();
   }
 }
@@ -736,6 +788,64 @@ String? _identifyChord(List<int> sortedMidiNotes) {
     }
   }
   return null;
+}
+
+/// Smooths fast 30 Hz [EngineStats] updates into a readable UI readout:
+/// EMA on average load + 1.5 s peak-hold on worst-case single-block load.
+class _DspDisplaySmoother {
+  double? _avgPercent;
+  double? _avgMicros;
+  double _budgetMicros = 0.0;
+  double _heldPeakPercent = 0.0;
+  DateTime _peakAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _totalOverruns = 0;
+
+  static const double _alpha = 0.12;
+  static const Duration _peakHold = Duration(milliseconds: 1500);
+
+  bool get hasData => _avgPercent != null;
+  double get avgPercent => _avgPercent ?? 0.0;
+  double get avgMicros => _avgMicros ?? 0.0;
+  double get budgetMicros => _budgetMicros;
+  double get heldPeakPercent => _heldPeakPercent;
+  int get totalOverruns => _totalOverruns;
+
+  void add(EngineStats s) {
+    _budgetMicros = s.budgetMicros;
+    _totalOverruns += s.overruns;
+    if (_avgPercent == null) {
+      _avgPercent = s.avgPercent;
+      _avgMicros = s.avgBlockMicros;
+    } else {
+      _avgPercent = _avgPercent! + _alpha * (s.avgPercent - _avgPercent!);
+      _avgMicros = _avgMicros! + _alpha * (s.avgBlockMicros - _avgMicros!);
+    }
+
+    final now = DateTime.now();
+    if (s.peakPercent >= _heldPeakPercent ||
+        now.difference(_peakAt) > _peakHold) {
+      _heldPeakPercent = s.peakPercent;
+      _peakAt = now;
+    }
+  }
+}
+
+String _formatDspStats(_DspDisplaySmoother dsp) {
+  if (!dsp.hasData) return '$ansiGray--$ansiReset';
+  final avg = dsp.avgPercent;
+  final peak = dsp.heldPeakPercent;
+  final colour = peak >= 85.0
+      ? ansiRed
+      : peak >= 55.0
+      ? ansiYellow
+      : ansiGreen;
+  final overrunTag = dsp.totalOverruns > 0
+      ? '  $ansiRed$ansiBold(${dsp.totalOverruns} overruns)$ansiReset'
+      : '';
+  return '$colour${avg.toStringAsFixed(1)}%$ansiReset '
+      '$ansiGray(peak ${peak.toStringAsFixed(1)}% · '
+      '${dsp.avgMicros.toStringAsFixed(0)}/${dsp.budgetMicros.toStringAsFixed(0)} µs)$ansiReset'
+      '$overrunTag';
 }
 
 String _paramBar(double normalized) {

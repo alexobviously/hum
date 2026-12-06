@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:hum/hum.dart';
 
+// TODO: consider promoting this into the core library, seems useful
+
 /// A musical note division (straight, dotted, or triplet) ordered from slowest
 /// to fastest for tempo-synced LFOs and clocks.
 class const SyncDivision({

@@ -99,6 +99,14 @@ abstract class const AudioHost() {
   /// Broadcast stream of asynchronous errors occurring during active playback.
   Stream<AudioPlaybackError> get playbackErrors;
 
+  /// Broadcast stream of periodic [EngineStats] (DSP load, block timings,
+  /// overruns) emitted at the host's telemetry interval.
+  Stream<EngineStats> get stats;
+
+  /// Most recently received [EngineStats] snapshot, or `null` before the first
+  /// reporting window completes.
+  EngineStats? get latestStats;
+
   /// Starts continuous real-time audio playback, optionally reading from
   /// [input] and streaming graph outputs to [output].
   ///

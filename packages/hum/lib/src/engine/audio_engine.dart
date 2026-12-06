@@ -42,6 +42,7 @@ class AudioEngine({
   required final ProcessContext context,
   final Duration telemetryInterval = const Duration(milliseconds: 20),
   final TelemetryFlushCallback? onTelemetry,
+  final EngineStatsCallback? onStats,
 }) {
   final Map<int, AudioProcessor> _processors = {};
   final Map<BufferId, AudioBuffer> _buffers = {};
@@ -51,6 +52,13 @@ class AudioEngine({
     1,
     (telemetryInterval.inMicroseconds * context.sampleRate) ~/ 1000000,
   );
+  late final Stopwatch _statsWatch = Stopwatch()..start();
+  late final double _ticksToMicros = 1000000.0 / _statsWatch.frequency;
+  late final double _budgetMicros =
+      (context.vectorSize * 1000000.0) / context.sampleRate;
+  late final int _budgetTicks =
+      ((context.vectorSize * _statsWatch.frequency) / context.sampleRate)
+          .round();
 
   List<EngineStep> _steps = [];
   List<Float32List> _inputs = const [];
@@ -61,6 +69,11 @@ class AudioEngine({
   Float32List _telemetryData = Float32List(0);
   Int32List _telemetryMeta = Int32List(0);
   int _samplesSinceTelemetry = 0;
+  int _samplesSinceStats = 0;
+  int _statsTotalTicks = 0;
+  int _statsPeakTicks = 0;
+  int _statsBlockCount = 0;
+  int _statsOverruns = 0;
 
   /// The active input buffers of the engine (one [Float32List] per input channel).
   List<Float32List> get inputs => _inputs;
@@ -228,9 +241,25 @@ class AudioEngine({
   /// Zero heap allocations occur during this call.
   @pragma('vm:prefer-inline')
   void process() {
+    final statsCallback = onStats;
+    final startTicks = statsCallback != null ? _statsWatch.elapsedTicks : 0;
+
     final ctx = _processContext;
     for (int i = 0; i < _steps.length; i++) {
       _steps[i].process(ctx);
+    }
+
+    if (statsCallback != null) {
+      final elapsed = _statsWatch.elapsedTicks - startTicks;
+      _statsTotalTicks += elapsed;
+      if (elapsed > _statsPeakTicks) _statsPeakTicks = elapsed;
+      _statsBlockCount++;
+      if (elapsed > _budgetTicks) _statsOverruns++;
+      _samplesSinceStats += context.vectorSize;
+      if (_samplesSinceStats >= _telemetryIntervalSamples) {
+        _samplesSinceStats -= _telemetryIntervalSamples;
+        _flushStats(statsCallback);
+      }
     }
 
     final callback = onTelemetry;
@@ -241,6 +270,32 @@ class AudioEngine({
         _flushTelemetry(callback);
       }
     }
+  }
+
+  void _flushStats(EngineStatsCallback callback) {
+    final count = _statsBlockCount;
+    if (count == 0) return;
+    final avgMicros = (_statsTotalTicks / count) * _ticksToMicros;
+    final peakMicros = _statsPeakTicks * _ticksToMicros;
+    final budget = _budgetMicros;
+    final overruns = _statsOverruns;
+
+    _statsTotalTicks = 0;
+    _statsPeakTicks = 0;
+    _statsBlockCount = 0;
+    _statsOverruns = 0;
+
+    callback(
+      EngineStats(
+        avgLoad: budget > 0.0 ? avgMicros / budget : 0.0,
+        peakLoad: budget > 0.0 ? peakMicros / budget : 0.0,
+        avgBlockMicros: avgMicros,
+        peakBlockMicros: peakMicros,
+        budgetMicros: budget,
+        blockCount: count,
+        overruns: overruns,
+      ),
+    );
   }
 
   void _rebuildTelemetrySlots() {
