@@ -13,7 +13,11 @@ void main() {
         NoteOn(note: 69, velocity: 100, channel: 1),
         NoteOn(note: 60, velocity: 127, channel: 16),
         NoteOff(note: 60, velocity: 64, channel: 3),
-        ControlChange(controller: ControlChange.modWheel, value: 80, channel: 2),
+        ControlChange(
+          controller: ControlChange.modWheel,
+          value: 80,
+          channel: 2,
+        ),
         PitchBend(value: 0, channel: 1),
         PitchBend(value: 8191, channel: 4),
         PitchBend(value: -8192, channel: 5),
@@ -95,44 +99,47 @@ void main() {
       expect(() => midi.cc(74), throwsArgumentError);
     });
 
-    test('emits sample-accurate frequency, gate, 1-sample trigger, velocity', () {
-      final host = SyncAudioHost(context: context);
-      final midi = MidiReceiver();
-      final out = Out(
-        channels: [midi.frequency, midi.gate, midi.trigger, midi.velocity],
-      );
-      expect(host.setGraph(root: out), isEmpty);
+    test(
+      'emits sample-accurate frequency, gate, 1-sample trigger, velocity',
+      () {
+        final host = SyncAudioHost(context: context);
+        final midi = MidiReceiver();
+        final out = Out(
+          channels: [midi.frequency, midi.gate, midi.trigger, midi.velocity],
+        );
+        expect(host.setGraph(root: out), isEmpty);
 
-      midi.sendEvent(
-        host,
-        const NoteOn(note: 69, velocity: 127),
-        sampleOffset: 10,
-      );
-      midi.sendEvent(host, const NoteOff(note: 69), sampleOffset: 40);
-      host.process();
+        midi.sendEvent(
+          host,
+          const NoteOn(note: 69, velocity: 127),
+          sampleOffset: 10,
+        );
+        midi.sendEvent(host, const NoteOff(note: 69), sampleOffset: 40);
+        host.process();
 
-      final freq = host.outputs[0];
-      final gate = host.outputs[1];
-      final trig = host.outputs[2];
-      final vel = host.outputs[3];
+        final freq = host.outputs[0];
+        final gate = host.outputs[1];
+        final trig = host.outputs[2];
+        final vel = host.outputs[3];
 
-      // Before offset 10: idle
-      expect(gate[9], equals(0.0));
-      expect(trig[9], equals(0.0));
+        // Before offset 10: idle
+        expect(gate[9], equals(0.0));
+        expect(trig[9], equals(0.0));
 
-      // At offset 10: note on, 1-sample trigger pulse
-      expect(freq[10], closeTo(440.0, 1e-4));
-      expect(gate[10], equals(1.0));
-      expect(trig[10], equals(1.0));
-      expect(trig[11], equals(0.0));
-      expect(vel[10], closeTo(1.0, 1e-6));
+        // At offset 10: note on, 1-sample trigger pulse
+        expect(freq[10], closeTo(440.0, 1e-4));
+        expect(gate[10], equals(1.0));
+        expect(trig[10], equals(1.0));
+        expect(trig[11], equals(0.0));
+        expect(vel[10], closeTo(1.0, 1e-6));
 
-      // At offset 40: note off, velocity and pitch held for release tail
-      expect(gate[39], equals(1.0));
-      expect(gate[40], equals(0.0));
-      expect(freq[40], closeTo(440.0, 1e-4));
-      expect(vel[40], closeTo(1.0, 1e-6));
-    });
+        // At offset 40: note off, velocity and pitch held for release tail
+        expect(gate[39], equals(1.0));
+        expect(gate[40], equals(0.0));
+        expect(freq[40], closeTo(440.0, 1e-4));
+        expect(vel[40], closeTo(1.0, 1e-6));
+      },
+    );
 
     test('honors note priority stack (last, low, high) and retrigger', () {
       for (final (priority, expectedNote) in const [
@@ -159,7 +166,9 @@ void main() {
       // Release top note returns to remaining held note (last priority).
       final host = SyncAudioHost(context: context);
       final midi = MidiReceiver(notePriority: .last, retrigger: false);
-      host.setGraph(root: Out(channels: [midi.frequency, midi.gate, midi.trigger]));
+      host.setGraph(
+        root: Out(channels: [midi.frequency, midi.gate, midi.trigger]),
+      );
 
       midi.sendEvent(host, const NoteOn(note: 60, velocity: 100));
       host.process();

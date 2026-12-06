@@ -75,7 +75,10 @@ void main() {
       final src = _EventValueNode();
       expect(host.setGraph(root: Out.mono(src.outlet)), isEmpty);
 
-      expect(host.sendEvent(src, const _TestEvent(0.5), sampleOffset: 10), isTrue);
+      expect(
+        host.sendEvent(src, const _TestEvent(0.5), sampleOffset: 10),
+        isTrue,
+      );
       host.process();
 
       final out = host.outputs[0];

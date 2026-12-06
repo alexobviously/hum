@@ -211,10 +211,10 @@ class CpalAudioInputDriver({
     final readFrames = humCpalCaptureRead(handle, _nativeBuffer, vectorSize);
     if (readFrames < vectorSize) {
       if (threadPriority != .normal) {
-      humCpalSetThreadPriority(threadPriority.wireValue);
-    }
+        humCpalSetThreadPriority(threadPriority.wireValue);
+      }
 
-    if (humCpalCaptureIsStopped(handle)) {
+      if (humCpalCaptureIsStopped(handle)) {
         _throwStreamError(handle);
       }
       _underruns++;
