@@ -1,6 +1,6 @@
 name: hum_codecs
 description: Cross-platform audio decoding (MP3, FLAC, Ogg Vorbis, AAC/M4A, ALAC, WAV, AIFF) for Hum powered by Rust Symphonia on native and Web Audio on browsers.
-version: 0.1.0
+version: 0.1.1
 resolution: workspace
 homepage: https://alxbkr.xyz
 repository: https://github.com/alexobviously/hum/tree/main/packages/hum_codecs

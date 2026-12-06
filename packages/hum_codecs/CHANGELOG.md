@@ -1,3 +1,7 @@
+## 0.1.1
+
+- Ship prebuilt native binaries (macOS, iOS, Linux, Windows, Android) downloaded and SHA-256 verified automatically in `hook/build.dart`, removing the need for a local Rust toolchain. Set `hooks.user_defines.hum_codecs.local_build: true` in `pubspec.yaml` to compile from source instead.
+
 ## 0.1.0
 
 - Initial release of `hum_codecs`.
