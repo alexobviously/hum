@@ -1,0 +1,21 @@
+name: Release hum_midi Native Binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version without leading v (e.g. 0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: ./.github/workflows/_release_native_crate.yml
+    with:
+      package: hum_midi
+      version: ${{ inputs.version }}
+      include_android: false
+      install_alsa: true
