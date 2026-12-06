@@ -9,8 +9,7 @@ pub use input::{
     hum_midi_open_virtual_input, hum_midi_poll_input,
 };
 pub use output::{
-    hum_midi_close_output, hum_midi_open_output, hum_midi_open_virtual_output,
-    hum_midi_send_output,
+    hum_midi_close_output, hum_midi_open_output, hum_midi_open_virtual_output, hum_midi_send_output,
 };
 pub use ports::{hum_midi_free_port_list, hum_midi_list_inputs, hum_midi_list_outputs};
 

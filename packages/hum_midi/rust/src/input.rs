@@ -128,7 +128,8 @@ pub unsafe extern "C" fn hum_midi_open_virtual_input(
                 error: ptr::null_mut(),
             }
         }));
-        result.unwrap_or_else(|_| open_err("Unexpected panic in hum_midi_open_virtual_input".into()))
+        result
+            .unwrap_or_else(|_| open_err("Unexpected panic in hum_midi_open_virtual_input".into()))
     }
     #[cfg(not(unix))]
     {

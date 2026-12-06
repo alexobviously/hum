@@ -23,10 +23,7 @@ pub struct DecodedAudio {
 ///
 /// `hint` is an optional file extension (e.g. `"mp3"`, `"flac"`, `"ogg"`) that
 /// assists format probing.
-pub fn decode_audio(
-    bytes: &[u8],
-    hint: Option<&str>,
-) -> Result<DecodedAudio, String> {
+pub fn decode_audio(bytes: &[u8], hint: Option<&str>) -> Result<DecodedAudio, String> {
     if bytes.is_empty() {
         return Err(String::from("Input audio buffer is empty"));
     }
@@ -48,12 +45,7 @@ pub fn decode_audio(
     };
 
     let probed = symphonia::default::get_probe()
-        .format(
-            &probe_hint,
-            mss,
-            &format_opts,
-            &MetadataOptions::default(),
-        )
+        .format(&probe_hint, mss, &format_opts, &MetadataOptions::default())
         .map_err(|e| format!("Failed to probe audio format: {e}"))?;
 
     let mut format = probed.format;
@@ -71,8 +63,7 @@ pub fn decode_audio(
 
     let track_id = track.id;
     let mut sample_rate = track.codec_params.sample_rate.unwrap_or(0);
-    let mut num_channels =
-        track.codec_params.channels.map_or(0, |c| c.count());
+    let mut num_channels = track.codec_params.channels.map_or(0, |c| c.count());
 
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
@@ -89,9 +80,7 @@ pub fn decode_audio(
     loop {
         let packet = match format.next_packet() {
             Ok(packet) => packet,
-            Err(Error::IoError(err))
-                if err.kind() == ErrorKind::UnexpectedEof =>
-            {
+            Err(Error::IoError(err)) if err.kind() == ErrorKind::UnexpectedEof => {
                 break;
             }
             Err(Error::ResetRequired) => {
@@ -113,9 +102,7 @@ pub fn decode_audio(
                 // Skip recoverable/corrupt frames instead of aborting the file.
                 continue;
             }
-            Err(Error::IoError(err))
-                if err.kind() == ErrorKind::UnexpectedEof =>
-            {
+            Err(Error::IoError(err)) if err.kind() == ErrorKind::UnexpectedEof => {
                 break;
             }
             Err(err) => {
@@ -149,10 +136,7 @@ pub fn decode_audio(
         let needed_capacity = decoded.capacity() as u64;
         let buf = match sample_buf.as_mut() {
             Some(buf) if buf.capacity() >= frames * num_channels => buf,
-            _ => sample_buf.insert(SampleBuffer::<f32>::new(
-                needed_capacity,
-                spec,
-            )),
+            _ => sample_buf.insert(SampleBuffer::<f32>::new(needed_capacity, spec)),
         };
 
         buf.copy_planar_ref(decoded);
@@ -172,8 +156,8 @@ pub fn decode_audio(
     let num_frames = channel_vecs[0].len();
     let num_frames_u32 = u32::try_from(num_frames)
         .map_err(|_| String::from("Decoded frame count exceeds u32::MAX"))?;
-    let num_channels_u32 = u32::try_from(num_channels)
-        .map_err(|_| String::from("Channel count exceeds u32::MAX"))?;
+    let num_channels_u32 =
+        u32::try_from(num_channels).map_err(|_| String::from("Channel count exceeds u32::MAX"))?;
 
     let mut flat_planar = Vec::with_capacity(num_frames * num_channels);
     for ch in channel_vecs {
@@ -217,10 +201,7 @@ mod tests {
 
     #[test]
     fn decodes_stereo_wav_into_planar_f32() {
-        let wav = make_stereo_pcm16_wav(
-            48_000,
-            &[(16384, -16384), (8192, -8192), (0, 32767)],
-        );
+        let wav = make_stereo_pcm16_wav(48_000, &[(16384, -16384), (8192, -8192), (0, 32767)]);
         let decoded = decode_audio(&wav, Some("wav")).expect("decode wav");
         assert_eq!(decoded.sample_rate, 48_000);
         assert_eq!(decoded.num_channels, 2);

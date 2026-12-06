@@ -38,7 +38,10 @@ fn apply_thread_priority(level: u32) -> i32 {
         // Apple libSystem QoS classes from <sys/qos.h>:
         // QOS_CLASS_USER_INTERACTIVE = 0x21, QOS_CLASS_DEFAULT = 0x15.
         unsafe extern "C" {
-            fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+            fn pthread_set_qos_class_self_np(
+                qos_class: u32,
+                relative_priority: i32,
+            ) -> i32;
         }
         let qos = match level {
             1 => 0x21,
@@ -53,7 +56,10 @@ fn apply_thread_priority(level: u32) -> i32 {
         #[link(name = "kernel32")]
         unsafe extern "system" {
             fn GetCurrentThread() -> *mut std::ffi::c_void;
-            fn SetThreadPriority(h_thread: *mut std::ffi::c_void, n_priority: i32) -> i32;
+            fn SetThreadPriority(
+                h_thread: *mut std::ffi::c_void,
+                n_priority: i32,
+            ) -> i32;
         }
         let prio = match level {
             1 => 2,

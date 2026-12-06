@@ -57,8 +57,7 @@ pub unsafe extern "C" fn hum_codecs_decode(
 
     if bytes_ptr.is_null() || bytes_len == 0 {
         unsafe {
-            (*out_result).error_ptr =
-                c_string_ptr("Input audio buffer is empty");
+            (*out_result).error_ptr = c_string_ptr("Input audio buffer is empty");
         }
         return -2;
     }
@@ -110,8 +109,7 @@ pub unsafe extern "C" fn hum_codecs_free_result(result: *mut HumDecodedBuffer) {
     unsafe {
         let r = &mut *result;
         if !r.samples_ptr.is_null() && r.samples_len > 0 {
-            let slice_ptr =
-                ptr::slice_from_raw_parts_mut(r.samples_ptr, r.samples_len);
+            let slice_ptr = ptr::slice_from_raw_parts_mut(r.samples_ptr, r.samples_len);
             drop(Box::from_raw(slice_ptr));
         }
         if !r.error_ptr.is_null() {
@@ -138,9 +136,7 @@ mod tests {
             error_ptr: ptr::null_mut(),
         };
         let bad = b"not audio";
-        let rc = unsafe {
-            hum_codecs_decode(bad.as_ptr(), bad.len(), ptr::null(), &mut out)
-        };
+        let rc = unsafe { hum_codecs_decode(bad.as_ptr(), bad.len(), ptr::null(), &mut out) };
         assert_ne!(rc, 0);
         assert!(!out.error_ptr.is_null());
         unsafe { hum_codecs_free_result(&mut out) };

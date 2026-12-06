@@ -45,7 +45,11 @@ pub extern "C" fn hum_midi_list_inputs() -> HumMidiPortList {
         let names = ports
             .iter()
             .enumerate()
-            .map(|(i, p)| midi_in.port_name(p).unwrap_or_else(|_| format!("Input {i}")))
+            .map(|(i, p)| {
+                midi_in
+                    .port_name(p)
+                    .unwrap_or_else(|_| format!("Input {i}"))
+            })
             .collect();
         build_port_list(names)
     });
