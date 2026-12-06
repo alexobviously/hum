@@ -1,0 +1,107 @@
+name: Build Rust cdylib
+description: Compiles a Hum Rust crate into a release dynamic library for a single target triple.
+
+inputs:
+  crate_dir:
+    description: Directory containing Cargo.toml (e.g. packages/hum_codecs/rust)
+    required: true
+  crate_name:
+    description: Rust crate/library name (e.g. hum_codecs)
+    required: true
+  target:
+    description: Rust target triple (e.g. aarch64-apple-darwin)
+    required: true
+  artifact_name:
+    description: Final output filename (e.g. libhum_codecs_macos_arm64.dylib)
+    required: true
+  android_abi:
+    description: Android ABI for cargo-ndk (arm64-v8a, armeabi-v7a, x86_64); empty for non-Android
+    required: false
+    default: ""
+  install_alsa:
+    description: Install libasound2-dev on Linux
+    required: false
+    default: "false"
+  rust_toolchain:
+    description: Rust toolchain version (keep in sync with rust-toolchain.toml)
+    required: false
+    default: "1.100.0"
+  out_dir:
+    description: Directory where the renamed artifact is placed
+    required: false
+    default: "dist"
+
+runs:
+  using: composite
+  steps:
+    - name: Install Linux audio headers (ALSA)
+      if: runner.os == 'Linux' && inputs.install_alsa == 'true' && inputs.android_abi == ''
+      shell: bash
+      run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+
+    - name: Setup Rust toolchain
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.rust_toolchain }}
+        targets: ${{ inputs.target }}
+
+    - name: Cache Cargo dependencies
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ${{ inputs.crate_dir }}
+        key: ${{ inputs.crate_name }}-${{ inputs.target }}
+
+    - name: Install cargo-ndk
+      if: inputs.android_abi != ''
+      shell: bash
+      run: cargo install --locked cargo-ndk
+
+    - name: Build Android cdylib (cargo-ndk)
+      if: inputs.android_abi != ''
+      shell: bash
+      run: |
+        mkdir -p "${{ inputs.out_dir }}"
+        cargo ndk \
+          --manifest-path "${{ inputs.crate_dir }}/Cargo.toml" \
+          -t "${{ inputs.android_abi }}" \
+          -o "${{ inputs.out_dir }}/jniLibs" \
+          build --release
+        cp "${{ inputs.out_dir }}/jniLibs/${{ inputs.android_abi }}/lib${{ inputs.crate_name }}.so" \
+          "${{ inputs.out_dir }}/${{ inputs.artifact_name }}"
+        rm -rf "${{ inputs.out_dir }}/jniLibs"
+
+    - name: Build cdylib (cargo)
+      if: inputs.android_abi == ''
+      shell: bash
+      run: |
+        mkdir -p "${{ inputs.out_dir }}"
+        cargo build \
+          --manifest-path "${{ inputs.crate_dir }}/Cargo.toml" \
+          --release \
+          --target "${{ inputs.target }}"
+
+        TARGET_DIR="${{ inputs.crate_dir }}/target/${{ inputs.target }}/release"
+
+        if [[ "${{ inputs.target }}" == *"-windows-"* ]]; then
+          SRC="${TARGET_DIR}/${{ inputs.crate_name }}.dll"
+        elif [[ "${{ inputs.target }}" == *"-apple-"* ]]; then
+          SRC="${TARGET_DIR}/lib${{ inputs.crate_name }}.dylib"
+        else
+          SRC="${TARGET_DIR}/lib${{ inputs.crate_name }}.so"
+        fi
+
+        cp "${SRC}" "${{ inputs.out_dir }}/${{ inputs.artifact_name }}"
+
+        if [[ "${{ inputs.target }}" == *"-apple-"* ]]; then
+          install_name_tool -id "@rpath/${{ inputs.artifact_name }}" \
+            "${{ inputs.out_dir }}/${{ inputs.artifact_name }}"
+        fi
+
+    - name: Print SHA-256
+      shell: bash
+      run: |
+        if command -v sha256sum >/dev/null 2>&1; then
+          sha256sum "${{ inputs.out_dir }}/${{ inputs.artifact_name }}"
+        else
+          shasum -a 256 "${{ inputs.out_dir }}/${{ inputs.artifact_name }}"
+        fi

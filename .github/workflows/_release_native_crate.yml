@@ -1,0 +1,169 @@
+name: Release Native Crate (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Package name under packages/ (e.g. hum_codecs)
+        required: true
+        type: string
+      version:
+        description: Semantic version without leading v (e.g. 0.1.1)
+        required: true
+        type: string
+      include_android:
+        description: Whether to build Android NDK targets
+        required: false
+        default: true
+        type: boolean
+      install_alsa:
+        description: Whether Linux builds need libasound2-dev
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop-and-ios:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            artifact: lib${{ inputs.package }}_macos_arm64.dylib
+          - label: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            artifact: lib${{ inputs.package }}_macos_x64.dylib
+          - label: ios-arm64
+            os: macos-latest
+            target: aarch64-apple-ios
+            artifact: lib${{ inputs.package }}_ios_arm64.dylib
+          - label: ios-sim-arm64
+            os: macos-latest
+            target: aarch64-apple-ios-sim
+            artifact: lib${{ inputs.package }}_ios_sim_arm64.dylib
+          - label: ios-sim-x64
+            os: macos-latest
+            target: x86_64-apple-ios-sim
+            artifact: lib${{ inputs.package }}_ios_sim_x64.dylib
+          - label: linux-x64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            artifact: lib${{ inputs.package }}_linux_x64.so
+          - label: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            artifact: ${{ inputs.package }}_windows_x64.dll
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/build-rust-cdylib
+        with:
+          crate_dir: packages/${{ inputs.package }}/rust
+          crate_name: ${{ inputs.package }}
+          target: ${{ matrix.target }}
+          artifact_name: ${{ matrix.artifact }}
+          install_alsa: ${{ inputs.install_alsa }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.package }}-${{ matrix.label }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  build-android:
+    if: inputs.include_android
+    name: Build (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: android-arm64
+            target: aarch64-linux-android
+            abi: arm64-v8a
+            artifact: lib${{ inputs.package }}_android_arm64.so
+          - label: android-arm
+            target: armv7-linux-androideabi
+            abi: armeabi-v7a
+            artifact: lib${{ inputs.package }}_android_arm.so
+          - label: android-x64
+            target: x86_64-linux-android
+            abi: x86_64
+            artifact: lib${{ inputs.package }}_android_x64.so
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/build-rust-cdylib
+        with:
+          crate_dir: packages/${{ inputs.package }}/rust
+          crate_name: ${{ inputs.package }}
+          target: ${{ matrix.target }}
+          android_abi: ${{ matrix.abi }}
+          artifact_name: ${{ matrix.artifact }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.package }}-${{ matrix.label }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  publish-draft-release:
+    name: Create draft GitHub Release
+    needs: [build-desktop-and-ios, build-android]
+    if: ${{ always() && needs.build-desktop-and-ios.result == 'success' && (needs.build-android.result == 'success' || needs.build-android.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: ${{ inputs.package }}-*
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums and Dart hash table
+        id: hashes
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum * | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          {
+            echo "### Prebuilt hashes for \`${{ inputs.package }}\` v${{ inputs.version }}"
+            echo ""
+            echo "Paste into \`packages/${{ inputs.package }}/hook/prebuilt_hashes.dart\`:"
+            echo ""
+            echo '```dart'
+            echo "const prebuiltVersion = '${{ inputs.version }}';"
+            echo ""
+            echo "const prebuiltAssetHashes = <String, String>{"
+            while read -r hash file; do
+              echo "  '$file': '$hash',"
+            done < SHA256SUMS.txt
+            echo "};"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.package }}-v${{ inputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --draft \
+              --title "${{ inputs.package }} v${{ inputs.version }}" \
+              --notes "Prebuilt native binaries for \`${{ inputs.package }}\` v${{ inputs.version }}."
+          fi

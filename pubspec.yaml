@@ -13,3 +13,12 @@ workspace:
   - packages/hum_midi
   - packages/hum_web
   - examples/synth
+
+hooks:
+  user_defines:
+    hum_codecs:
+      local_build: true
+    hum_cpal:
+      local_build: true
+    hum_midi:
+      local_build: true
