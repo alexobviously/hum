@@ -192,11 +192,15 @@ class WavetableOscillatorProcessor({
 
     double phase = _phase;
     final double staticFreq = _frequency ?? 440.0;
-    final double staticPos = (_position ?? 0.0).clamp(0.0, 1.0);
+    final double staticPos = (_position ?? 0.0).fastClamp(0.0, 1.0);
+    final int maxFrame = numFrames - 1;
+    final double maxMip = (_numMipLevels - 1).toDouble();
 
     for (int i = 0; i < n; i++) {
       final double freq = freqBuf != null ? freqBuf[i] : staticFreq;
-      final double pos = posBuf != null ? posBuf[i].clamp(0.0, 1.0) : staticPos;
+      final double pos = posBuf != null
+          ? posBuf[i].fastClamp(0.0, 1.0)
+          : staticPos;
 
       final double phaseInc = freq * invSr;
 
@@ -209,9 +213,10 @@ class WavetableOscillatorProcessor({
         frameB = 0;
         frameFrac = 0.0;
       } else {
-        final double scaledPos = pos * (numFrames - 1);
-        frameA = scaledPos.floor().clamp(0, numFrames - 1);
-        frameB = (frameA + 1).clamp(0, numFrames - 1);
+        final double scaledPos = pos * maxFrame;
+        final int rawA = scaledPos.floor();
+        frameA = rawA < 0 ? 0 : (rawA > maxFrame ? maxFrame : rawA);
+        frameB = frameA < maxFrame ? frameA + 1 : maxFrame;
         frameFrac = scaledPos - frameA;
       }
 
@@ -224,10 +229,7 @@ class WavetableOscillatorProcessor({
         final double absInc = phaseInc < 0.0 ? -phaseInc : phaseInc;
         final double ratio = absInc * frameSize;
         final double mipFloat = ratio > 1.0
-            ? (math.log(ratio) * _invLn2).clamp(
-                0.0,
-                (_numMipLevels - 1).toDouble(),
-              )
+            ? (math.log(ratio) * _invLn2).fastClamp(0.0, maxMip)
             : 0.0;
         final int mipA = mipFloat.floor();
         final int mipB = mipA + 1 < _numMipLevels ? mipA + 1 : mipA;
