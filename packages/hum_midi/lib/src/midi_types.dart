@@ -45,6 +45,8 @@ abstract class MidiInputConnection {
   MidiPort get port;
 
   /// Broadcast stream of raw timestamped [MidiInputEvent]s.
+  ///
+  /// You probably want to use [messages] instead most of the time.
   Stream<MidiInputEvent> get events;
 
   /// Convenience stream of parsed [MidiMessage]s derived from [events].

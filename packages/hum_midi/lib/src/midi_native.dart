@@ -12,7 +12,8 @@ import 'midi_types.dart';
 void _guardPlatform() {
   if (Platform.isAndroid) {
     throw UnsupportedError(
-      'Android MIDI is not yet supported by hum_midi (midir supports macOS, Linux, Windows, and iOS).',
+      'Android MIDI is not yet supported by hum_midi '
+      '(midir supports macOS, Linux, Windows, and iOS).',
     );
   }
 }
@@ -194,12 +195,14 @@ class _NativeMidiInputConnection extends MidiInputConnection {
       final len = pkt.len;
       final dataPtr = pkt.data;
       final Uint8List rawBytes;
+
       if (dataPtr != nullptr && len > 0) {
         rawBytes = Uint8List.fromList(dataPtr.asTypedList(len));
         humMidiFreePacketData(dataPtr, len);
       } else {
         rawBytes = Uint8List(0);
       }
+
       if (!_isClosed && _controller.hasListener) {
         _controller.add(
           MidiInputEvent(

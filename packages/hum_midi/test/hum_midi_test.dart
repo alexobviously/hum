@@ -2,7 +2,7 @@
 library;
 
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 
 import 'package:hum/hum.dart';
 import 'package:hum/io.dart';
@@ -10,12 +10,22 @@ import 'package:hum_midi/hum_midi.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('lists MIDI inputs and outputs without error', () async {
-    final inputs = await HumMidi.listInputs();
-    final outputs = await HumMidi.listOutputs();
-    expect(inputs, isA<List<MidiPort>>());
-    expect(outputs, isA<List<MidiPort>>());
-  });
+  final hasMidiBackend =
+      !Platform.isLinux || File('/dev/snd/seq').existsSync();
+  final midiSkip = hasMidiBackend
+      ? false
+      : 'No ALSA sequencer device (/dev/snd/seq) on this Linux host';
+
+  test(
+    'lists MIDI inputs and outputs without error',
+    () async {
+      final inputs = await HumMidi.listInputs();
+      final outputs = await HumMidi.listOutputs();
+      expect(inputs, isA<List<MidiPort>>());
+      expect(outputs, isA<List<MidiPort>>());
+    },
+    skip: midiSkip,
+  );
 
   test(
     'virtual port loopback delivers timestamped MIDI messages to Dart and Hum',
@@ -110,6 +120,6 @@ void main() {
     },
     skip: !(Platform.isMacOS || Platform.isLinux)
         ? 'Virtual MIDI ports are only supported on macOS and Linux'
-        : false,
+        : midiSkip,
   );
 }
