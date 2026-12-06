@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:hum/hum.dart';
 
+import 'cpal_audio_output.dart' show CpalThreadPriority;
 import 'cpal_bindings.dart';
 import 'cpal_playback_pacer.dart';
 
@@ -26,6 +27,7 @@ class const CpalAudioInput({
   final String? deviceId,
   final int bufferFrames = 2048,
   final int? hardwareBufferFrames,
+  final CpalThreadPriority threadPriority = .userInteractive,
 }) extends AudioInput {
   this
     : assert(numChannels > 0, 'numChannels must be positive'),
@@ -49,6 +51,7 @@ class const CpalAudioInput({
     deviceId: deviceId,
     bufferFrames: bufferFrames,
     hardwareBufferFrames: hardwareBufferFrames,
+    threadPriority: threadPriority,
   );
 }
 
@@ -62,12 +65,14 @@ class CpalAudioInputDriver({
   final String? deviceId,
   final int bufferFrames = 2048,
   final int? hardwareBufferFrames,
+  final CpalThreadPriority threadPriority = .userInteractive,
 }) extends AudioInputDriver {
   Pointer<HumCaptureHandle> _handle = nullptr;
   Pointer<Float> _nativeBuffer = nullptr;
   Float32List? _nativeView;
   int _underruns = 0;
   bool _isClosed = false;
+  bool _boostedPriority = false;
 
   /// Whether the native `cpal` capture stream handle is currently open.
   bool get isOpen => _handle != nullptr;
@@ -153,6 +158,10 @@ class CpalAudioInputDriver({
       _nativeView = nativeBuffer.asTypedList(totalSamples);
       _handle = handle;
       handle = nullptr;
+      if (threadPriority != .normal) {
+        humCpalSetThreadPriority(threadPriority.wireValue);
+        _boostedPriority = true;
+      }
     } finally {
       if (handle != nullptr) {
         humCpalCaptureClose(handle);
@@ -191,13 +200,21 @@ class CpalAudioInputDriver({
       return;
     }
 
+    if (threadPriority != .normal) {
+      humCpalSetThreadPriority(threadPriority.wireValue);
+    }
+
     if (humCpalCaptureIsStopped(handle)) {
       _throwStreamError(handle);
     }
 
     final readFrames = humCpalCaptureRead(handle, _nativeBuffer, vectorSize);
     if (readFrames < vectorSize) {
-      if (humCpalCaptureIsStopped(handle)) {
+      if (threadPriority != .normal) {
+      humCpalSetThreadPriority(threadPriority.wireValue);
+    }
+
+    if (humCpalCaptureIsStopped(handle)) {
         _throwStreamError(handle);
       }
       _underruns++;
@@ -237,6 +254,10 @@ class CpalAudioInputDriver({
     _nativeView = null;
 
     humCpalCaptureClose(handle);
+    if (_boostedPriority) {
+      _boostedPriority = false;
+      humCpalSetThreadPriority(CpalThreadPriority.normal.wireValue);
+    }
     if (nativeBuffer != nullptr) {
       calloc.free(nativeBuffer);
     }
