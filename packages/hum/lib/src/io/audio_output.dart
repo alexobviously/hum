@@ -119,6 +119,7 @@ class MemoryAudioOutputDriver(final MemoryAudioOutput _output)
     final byteView = switch (_output.format) {
       .float32 => _output._interleaver.interleaveFloat32Bytes(channels),
       .pcm16 => _output._interleaver.interleavePcm16Bytes(channels),
+      .pcm24 => _output._interleaver.interleavePcm24Bytes(channels),
     };
     _output._builder.add(byteView);
   }

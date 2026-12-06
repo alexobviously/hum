@@ -37,6 +37,7 @@ class PipedAudioOutput({
            switch (format) {
              .float32 => 'f32le',
              .pcm16 => 's16le',
+             .pcm24 => 's24le',
            },
            '-ar',
            '$sampleRate',
@@ -81,12 +82,13 @@ class PipedAudioOutput({
            '-e',
            switch (format) {
              .float32 => 'float',
-             .pcm16 => 'signed-integer',
+             .pcm16 || .pcm24 => 'signed-integer',
            },
            '-b',
            switch (format) {
              .float32 => '32',
              .pcm16 => '16',
+             .pcm24 => '24',
            },
            '-c',
            '$numChannels',
@@ -204,6 +206,7 @@ class PipedAudioOutputDriver({
     final byteView = switch (format) {
       .float32 => interleaver.interleaveFloat32Bytes(channels),
       .pcm16 => interleaver.interleavePcm16Bytes(channels),
+      .pcm24 => interleaver.interleavePcm24Bytes(channels),
     };
     // Copy bytes so asynchronous IOSink queue does not read mutated buffer memory.
     final copiedBytes = Uint8List.fromList(byteView);

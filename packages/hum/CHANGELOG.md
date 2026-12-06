@@ -1,3 +1,6 @@
+## 0.1.5
+* PCM24 wav export.
+
 ## 0.1.4
 * `EventChannel` system for event-driven data (MIDI, OSC, etc) that processors in the engine can receive directly, without a graph rebuild.
 * MIDI: `MidiMessage` class, parsing, and `MidiReceiver` node (mono & polyphonic). See also: [hum_midi](https://pub.dev/packages/hum_midi).

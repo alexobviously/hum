@@ -118,6 +118,7 @@ class WavSinkProcessor implements DisposableAudioProcessor {
     final byteView = switch (format) {
       WavFormat.float32 => interleaver.interleaveFloat32Bytes(inputs),
       WavFormat.pcm16 => interleaver.interleavePcm16Bytes(inputs),
+      WavFormat.pcm24 => interleaver.interleavePcm24Bytes(inputs),
     };
 
     if (_fileWriter != null) {

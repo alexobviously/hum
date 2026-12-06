@@ -5,6 +5,7 @@ enum WavFormat({
   required final int bitsPerSample,
 }) {
   pcm16(code: 1, bitsPerSample: 16),
+  pcm24(code: 1, bitsPerSample: 24),
   float32(code: 3, bitsPerSample: 32),
 }
 

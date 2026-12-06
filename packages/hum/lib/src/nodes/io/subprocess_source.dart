@@ -45,7 +45,7 @@ class SubprocessSource({
            '-c',
            '$numChannels',
            '-b',
-           format == .float32 ? '32' : '16',
+           '${format.bitsPerSample}',
            '-e',
            format == .float32 ? 'floating-point' : 'signed-integer',
            '-',
@@ -74,7 +74,7 @@ class SubprocessSource({
            '-c',
            '$numChannels',
            '-b',
-           format == .float32 ? '32' : '16',
+           '${format.bitsPerSample}',
            '-e',
            format == .float32 ? 'floating-point' : 'signed-integer',
            '-',
@@ -108,7 +108,11 @@ class SubprocessSource({
            '-i',
            input,
            '-f',
-           format == .float32 ? 'f32le' : 's16le',
+           switch (format) {
+             .float32 => 'f32le',
+             .pcm16 => 's16le',
+             .pcm24 => 's24le',
+           },
            '-ac',
            '$numChannels',
            '-ar',
@@ -277,6 +281,7 @@ class SubprocessSourceProcessor implements DisposableAudioProcessor {
   Uint8List? _interleavedFloatByteView;
   Int16List? _interleavedPcm16Buffer;
   Uint8List? _interleavedPcm16ByteView;
+  Uint8List? _interleavedPcm24ByteView;
 
   /// Whether this source has been closed.
   bool get isClosed => _isClosed;
@@ -348,7 +353,7 @@ class SubprocessSourceProcessor implements DisposableAudioProcessor {
     final int len = chunk.length;
     if (len == 0) return;
 
-    final int bytesPerSample = format == .float32 ? 4 : 2;
+    final int bytesPerSample = format.bitsPerSample ~/ 8;
     final int frameBytes = numChannels * bytesPerSample;
 
     // Drop oldest whole frames if incoming data exceeds available capacity,
@@ -405,24 +410,33 @@ class SubprocessSourceProcessor implements DisposableAudioProcessor {
 
   void _ensureBuffers(int vectorSize) {
     final int totalSamples = numChannels * vectorSize;
-    if (format == .float32) {
-      if (_interleavedFloatBuffer == null ||
-          _interleavedFloatBuffer!.length != totalSamples) {
-        _interleavedFloatBuffer = Float32List(totalSamples);
-        _interleavedFloatByteView = _interleavedFloatBuffer!.buffer.asUint8List(
-          _interleavedFloatBuffer!.offsetInBytes,
-          _interleavedFloatBuffer!.lengthInBytes,
-        );
-      }
-    } else {
-      if (_interleavedPcm16Buffer == null ||
-          _interleavedPcm16Buffer!.length != totalSamples) {
-        _interleavedPcm16Buffer = Int16List(totalSamples);
-        _interleavedPcm16ByteView = _interleavedPcm16Buffer!.buffer.asUint8List(
-          _interleavedPcm16Buffer!.offsetInBytes,
-          _interleavedPcm16Buffer!.lengthInBytes,
-        );
-      }
+    switch (format) {
+      case .float32:
+        if (_interleavedFloatBuffer == null ||
+            _interleavedFloatBuffer!.length != totalSamples) {
+          _interleavedFloatBuffer = Float32List(totalSamples);
+          _interleavedFloatByteView = _interleavedFloatBuffer!.buffer
+              .asUint8List(
+                _interleavedFloatBuffer!.offsetInBytes,
+                _interleavedFloatBuffer!.lengthInBytes,
+              );
+        }
+      case .pcm16:
+        if (_interleavedPcm16Buffer == null ||
+            _interleavedPcm16Buffer!.length != totalSamples) {
+          _interleavedPcm16Buffer = Int16List(totalSamples);
+          _interleavedPcm16ByteView = _interleavedPcm16Buffer!.buffer
+              .asUint8List(
+                _interleavedPcm16Buffer!.offsetInBytes,
+                _interleavedPcm16Buffer!.lengthInBytes,
+              );
+        }
+      case .pcm24:
+        final totalBytes = totalSamples * 3;
+        if (_interleavedPcm24ByteView == null ||
+            _interleavedPcm24ByteView!.length != totalBytes) {
+          _interleavedPcm24ByteView = Uint8List(totalBytes);
+        }
     }
   }
 
@@ -444,7 +458,7 @@ class SubprocessSourceProcessor implements DisposableAudioProcessor {
       return;
     }
 
-    final int bytesPerSample = format == .float32 ? 4 : 2;
+    final int bytesPerSample = format.bitsPerSample ~/ 8;
     final int frameBytes = numChannels * bytesPerSample;
 
     final int availableFrames = _availableBytes ~/ frameBytes;
@@ -456,9 +470,11 @@ class SubprocessSourceProcessor implements DisposableAudioProcessor {
     if (bytesToRead > 0) {
       _ensureBuffers(vectorSize);
 
-      final Uint8List byteView = format == .float32
-          ? _interleavedFloatByteView!
-          : _interleavedPcm16ByteView!;
+      final Uint8List byteView = switch (format) {
+        .float32 => _interleavedFloatByteView!,
+        .pcm16 => _interleavedPcm16ByteView!,
+        .pcm24 => _interleavedPcm24ByteView!,
+      };
       final int readIdx = _readIndex;
       final int toEnd = _capacity - readIdx;
 
@@ -479,18 +495,25 @@ class SubprocessSourceProcessor implements DisposableAudioProcessor {
       }
 
       // Decode and de-interleave into output channels
-      if (format == .float32) {
-        deinterleaveFloats(
-          _interleavedFloatBuffer!,
-          outputs,
-          vectorSize: framesToRead,
-        );
-      } else {
-        deinterleavePcm16(
-          _interleavedPcm16Buffer!,
-          outputs,
-          vectorSize: framesToRead,
-        );
+      switch (format) {
+        case .float32:
+          deinterleaveFloats(
+            _interleavedFloatBuffer!,
+            outputs,
+            vectorSize: framesToRead,
+          );
+        case .pcm16:
+          deinterleavePcm16(
+            _interleavedPcm16Buffer!,
+            outputs,
+            vectorSize: framesToRead,
+          );
+        case .pcm24:
+          deinterleavePcm24(
+            _interleavedPcm24ByteView!,
+            outputs,
+            vectorSize: framesToRead,
+          );
       }
     }
 

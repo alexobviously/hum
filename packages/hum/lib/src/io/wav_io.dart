@@ -13,7 +13,8 @@ Future<AudioBuffer> loadWav(String path) async {
 /// [AudioBuffer].
 AudioBuffer loadWavSync(String path) => readWav(File(path).readAsBytesSync());
 
-/// Writes audio blocks to a WAV file as 16-bit integer PCM or 32-bit float PCM.
+/// Writes audio blocks to a WAV file as 16-bit integer PCM, 24-bit integer PCM,
+/// or 32-bit float PCM.
 void writeWav(
   String path,
   List<Float32List> audio, {
@@ -50,10 +51,22 @@ void writeWav(
       for (final block in audio) {
         final pcm16 = Int16List(block.length);
         for (int i = 0; i < block.length; i++) {
-          final sample = block[i].fastClamp(-1.0, 1.0);
+          final sample = sanitizeAudioSample(block[i]);
           pcm16[i] = (sample * 32767.0).round();
         }
         builder.add(pcm16.buffer.asUint8List());
+      }
+    case WavFormat.pcm24:
+      for (final block in audio) {
+        final pcm24 = Uint8List(block.length * 3);
+        int byteIdx = 0;
+        for (int i = 0; i < block.length; i++) {
+          final v = (sanitizeAudioSample(block[i]) * 8388607.0).round();
+          pcm24[byteIdx++] = v & 0xFF;
+          pcm24[byteIdx++] = (v >> 8) & 0xFF;
+          pcm24[byteIdx++] = (v >> 16) & 0xFF;
+        }
+        builder.add(pcm24);
       }
   }
 
@@ -94,6 +107,7 @@ extension AudioHostWavExport on AudioHost {
         final byteView = switch (format) {
           .float32 => interleaver.interleaveFloat32Bytes(syncHost.outputs),
           .pcm16 => interleaver.interleavePcm16Bytes(syncHost.outputs),
+          .pcm24 => interleaver.interleavePcm24Bytes(syncHost.outputs),
         };
         builder.add(byteView);
       }
@@ -107,6 +121,7 @@ extension AudioHostWavExport on AudioHost {
         final byteView = switch (format) {
           .float32 => interleaver.interleaveFloat32Bytes(blockChannels),
           .pcm16 => interleaver.interleavePcm16Bytes(blockChannels),
+          .pcm24 => interleaver.interleavePcm24Bytes(blockChannels),
         };
         builder.add(byteView);
       }

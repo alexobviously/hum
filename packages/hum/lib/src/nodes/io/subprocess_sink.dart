@@ -27,7 +27,12 @@ class SubprocessSink({
          executable: executable,
          arguments: [
            //
-           '-f', format == .float32 ? 'f32le' : 's16le',
+           '-f',
+           switch (format) {
+             .float32 => 'f32le',
+             .pcm16 => 's16le',
+             .pcm24 => 's24le',
+           },
            '-ar', '$sampleRate',
            '-ch_layout', channels.length == 1 ? 'mono' : 'stereo',
            '-nodisp',
@@ -53,8 +58,12 @@ class SubprocessSink({
            //
            '-t', 'raw',
            '-r', '$sampleRate',
-           '-e', format == .float32 ? 'float' : 'signed-integer',
-           '-b', format == .float32 ? '32' : '16',
+           '-e',
+           switch (format) {
+             .float32 => 'float',
+             .pcm16 || .pcm24 => 'signed-integer',
+           },
+           '-b', '${format.bitsPerSample}',
            '-c', '${channels.length}',
            '-q',
            '-',
@@ -200,6 +209,7 @@ class SubprocessSinkProcessor({
     final byteView = switch (format) {
       .float32 => interleaver.interleaveFloat32Bytes(inputs),
       .pcm16 => interleaver.interleavePcm16Bytes(inputs),
+      .pcm24 => interleaver.interleavePcm24Bytes(inputs),
     };
 
     // Dart IOSink.add queues references to the list rather than copying.
