@@ -27,20 +27,17 @@ String? prebuiltArtifactName({
   IOSSdk? targetIOSSdk,
 }) {
   return switch ((targetOS, targetArchitecture, targetIOSSdk)) {
-    (OS.macOS, Architecture.arm64, _) => 'lib${packageName}_macos_arm64.dylib',
-    (OS.macOS, Architecture.x64, _) => 'lib${packageName}_macos_x64.dylib',
-    (OS.iOS, Architecture.arm64, IOSSdk.iPhoneOS) =>
-      'lib${packageName}_ios_arm64.dylib',
-    (OS.iOS, Architecture.arm64, IOSSdk.iPhoneSimulator) =>
-      'lib${packageName}_ios_sim_arm64.dylib',
-    (OS.iOS, Architecture.x64, IOSSdk.iPhoneSimulator) =>
-      'lib${packageName}_ios_sim_x64.dylib',
-    (OS.linux, Architecture.x64, _) => 'lib${packageName}_linux_x64.so',
-    (OS.linux, Architecture.arm64, _) => 'lib${packageName}_linux_arm64.so',
-    (OS.windows, Architecture.x64, _) => '${packageName}_windows_x64.dll',
-    (OS.android, Architecture.arm64, _) => 'lib${packageName}_android_arm64.so',
-    (OS.android, Architecture.arm, _) => 'lib${packageName}_android_arm.so',
-    (OS.android, Architecture.x64, _) => 'lib${packageName}_android_x64.so',
+    (.macOS, .arm64, _) => 'lib${packageName}_macos_arm64.dylib',
+    (.macOS, .x64, _) => 'lib${packageName}_macos_x64.dylib',
+    (.iOS, .arm64, .iPhoneOS) => 'lib${packageName}_ios_arm64.dylib',
+    (.iOS, .arm64, .iPhoneSimulator) => 'lib${packageName}_ios_sim_arm64.dylib',
+    (.iOS, .x64, .iPhoneSimulator) => 'lib${packageName}_ios_sim_x64.dylib',
+    (.linux, .x64, _) => 'lib${packageName}_linux_x64.so',
+    (.linux, .arm64, _) => 'lib${packageName}_linux_arm64.so',
+    (.windows, .x64, _) => '${packageName}_windows_x64.dll',
+    (.android, .arm64, _) => 'lib${packageName}_android_arm64.so',
+    (.android, .arm, _) => 'lib${packageName}_android_arm.so',
+    (.android, .x64, _) => 'lib${packageName}_android_x64.so',
     _ => null,
   };
 }
@@ -99,7 +96,7 @@ Future<File> ensurePrebuiltBinary({
     } on Object catch (error) {
       throw PrebuiltDownloadException(
         'Failed to download prebuilt binary from $downloadUri: $error\n'
-        'If you are offline and have Rust installed, add:\n'
+        'If you are offline and have Rust installed (through rustup), add:\n'
         '  hooks:\n'
         '    user_defines:\n'
         '      $packageName:\n'
@@ -113,7 +110,7 @@ Future<File> ensurePrebuiltBinary({
       throw PrebuiltDownloadException(
         'Failed to download prebuilt binary from $downloadUri '
         '(HTTP ${response.statusCode}).\n'
-        'If you are offline and have Rust installed, add:\n'
+        'If you are offline and have Rust installed (through rustup), add:\n'
         '  hooks:\n'
         '    user_defines:\n'
         '      $packageName:\n'
