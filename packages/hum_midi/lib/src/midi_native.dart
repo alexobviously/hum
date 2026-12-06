@@ -23,13 +23,17 @@ List<MidiPort> _readPortList(HumMidiPortList list, String prefix) {
     if (list.error != nullptr) {
       throw MidiException(list.error.toDartString());
     }
-    final ports = <MidiPort>[];
-    for (int i = 0; i < list.count; i++) {
-      final namePtr = list.names[i];
-      final name = namePtr == nullptr ? '$prefix $i' : namePtr.toDartString();
-      ports.add(MidiPort(id: '$prefix:$i', name: name, index: i));
-    }
-    return ports;
+
+    return [
+      for (int i = 0; i < list.count; i++)
+        MidiPort(
+          id: '$prefix:$i',
+          name: list.names[i] == nullptr
+              ? '$prefix $i'
+              : list.names[i].toDartString(),
+          index: i,
+        ),
+    ];
   } finally {
     humMidiFreePortList(list);
   }
@@ -95,12 +99,14 @@ Future<MidiInputConnection> openVirtualInputImpl(
       portPtr,
       conn._wakeup.nativeFunction,
     );
+
     if (res.error != nullptr) {
       final msg = res.error.toDartString();
       humMidiFreeString(res.error);
       await conn._abort();
       throw MidiException(msg);
     }
+
     conn._attach(res.handle);
     return conn;
   } finally {
@@ -129,6 +135,7 @@ Future<MidiOutputConnection> openOutputImpl(
       humMidiFreeString(res.error);
       throw MidiException(msg);
     }
+
     return _NativeMidiOutputConnection(port: port, handle: res.handle);
   } finally {
     malloc.free(clientPtr);
@@ -151,6 +158,7 @@ Future<MidiOutputConnection> openVirtualOutputImpl(
       humMidiFreeString(res.error);
       throw MidiException(msg);
     }
+
     return _NativeMidiOutputConnection(port: port, handle: res.handle);
   } finally {
     malloc.free(clientPtr);
@@ -169,6 +177,8 @@ class _NativeMidiInputConnection extends MidiInputConnection {
   final StreamController<MidiInputEvent> _controller =
       StreamController<MidiInputEvent>.broadcast();
   final Pointer<HumMidiPacket> _packetBuf = calloc<HumMidiPacket>();
+
+  // Rust side can call back into dart side, we live in the future.
   late final NativeCallable<WakeupCallbackNative> _wakeup;
 
   Pointer<Void> _handle = nullptr;
@@ -189,6 +199,7 @@ class _NativeMidiInputConnection extends MidiInputConnection {
 
   void _drainQueue() {
     if (_isClosed || _handle == nullptr) return;
+
     while (humMidiPollInput(_handle, _packetBuf) == 1) {
       final pkt = _packetBuf.ref;
       final ts = pkt.timestampUs;
@@ -255,6 +266,7 @@ class _NativeMidiOutputConnection({
 
     final dataPtr = malloc<Uint8>(bytes.length);
     final errOut = calloc<Pointer<Utf8>>();
+
     try {
       dataPtr.asTypedList(bytes.length).setAll(0, bytes);
       final rc = humMidiSendOutput(handle, dataPtr, bytes.length, errOut);
