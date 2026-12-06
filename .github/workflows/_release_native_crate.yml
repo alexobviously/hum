@@ -42,7 +42,7 @@ jobs:
             x86_64-apple-darwin:lib${{ inputs.package }}_macos_x64.dylib
             aarch64-apple-ios:lib${{ inputs.package }}_ios_arm64.dylib
             aarch64-apple-ios-sim:lib${{ inputs.package }}_ios_sim_arm64.dylib
-            x86_64-apple-ios-sim:lib${{ inputs.package }}_ios_sim_x64.dylib
+            x86_64-apple-ios:lib${{ inputs.package }}_ios_sim_x64.dylib
 
       - uses: actions/upload-artifact@v4
         with:

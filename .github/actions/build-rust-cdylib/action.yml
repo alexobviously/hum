@@ -98,6 +98,7 @@ runs:
       run: |
         set -euo pipefail
         mkdir -p "$OUT_DIR"
+        ABS_OUT_DIR="$(cd "$OUT_DIR" && pwd)"
 
         while IFS=: read -r target artifact abi; do
           target="${target//$'\r'/}"
@@ -107,13 +108,15 @@ runs:
 
           echo "::group::Building $target -> $artifact"
           if [[ -n "$abi" ]]; then
-            cargo ndk \
-              --manifest-path "${CRATE_DIR}/Cargo.toml" \
-              -t "$abi" \
-              -o "${OUT_DIR}/jniLibs" \
-              build --release
-            cp "${OUT_DIR}/jniLibs/${abi}/lib${CRATE_NAME}.so" "${OUT_DIR}/${artifact}"
-            rm -rf "${OUT_DIR}/jniLibs"
+            (
+              cd "$CRATE_DIR"
+              cargo ndk \
+                -t "$abi" \
+                -o "${ABS_OUT_DIR}/jniLibs" \
+                build --release
+            )
+            cp "${ABS_OUT_DIR}/jniLibs/${abi}/lib${CRATE_NAME}.so" "${ABS_OUT_DIR}/${artifact}"
+            rm -rf "${ABS_OUT_DIR}/jniLibs"
           else
             cargo build \
               --manifest-path "${CRATE_DIR}/Cargo.toml" \
