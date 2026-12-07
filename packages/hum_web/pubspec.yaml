@@ -1,6 +1,6 @@
 name: hum_web
 description: Browser Web Audio API (AudioWorklet) playback and capture bridge for Hum with Dart Wasm support.
-version: 0.1.0
+version: 0.1.1
 resolution: workspace
 homepage: https://alxbkr.xyz
 repository: https://github.com/alexobviously/hum/tree/main/packages/hum_web
@@ -16,7 +16,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
-  hum: ^0.1.0
+  hum: ^0.1.5
   web: ^1.1.1
 
 dev_dependencies:

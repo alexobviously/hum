@@ -1,6 +1,6 @@
 name: hum
 description: High-performance, modular audio graph and real-time DSP synthesis engine for Dart and Flutter.
-version: 0.1.4
+version: 0.1.5
 resolution: workspace
 homepage: https://alxbkr.xyz
 repository: https://github.com/alexobviously/hum
@@ -14,7 +14,6 @@ topics:
 
 environment:
   sdk: ^3.14.0
-
 
 dev_dependencies:
   args: ^2.6.0
