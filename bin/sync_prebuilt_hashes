@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Downloads `prebuilt_hashes.dart` from a package's GitHub Release (draft or
+# published) into `packages/<pkg>/lib/src/hook/prebuilt_hashes.dart`.
+#
+# Usage:
+#   bin/sync_prebuilt_hashes <package> [version]
+#
+# Examples:
+#   bin/sync_prebuilt_hashes hum_cpal          # reads version from pubspec.yaml
+#   bin/sync_prebuilt_hashes hum_cpal 0.1.4    # explicit version
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT_DIR"
+
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ $# -lt 1 ] || [ $# -gt 2 ]; then
+  echo "Usage: bin/sync_prebuilt_hashes <package> [version]"
+  echo ""
+  echo "Examples:"
+  echo "  bin/sync_prebuilt_hashes hum_cpal          # reads version from packages/hum_cpal/pubspec.yaml"
+  echo "  bin/sync_prebuilt_hashes hum_cpal 0.1.4    # uses explicit version 0.1.4"
+  exit "$([ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] && echo 0 || echo 1)"
+fi
+
+PKG="$1"
+PKG_DIR="packages/${PKG}"
+PUBSPEC="${PKG_DIR}/pubspec.yaml"
+OUT_FILE="${PKG_DIR}/lib/src/hook/prebuilt_hashes.dart"
+
+if [ ! -f "$PUBSPEC" ]; then
+  echo "Package not found: ${PUBSPEC}" >&2
+  exit 1
+fi
+
+if [ $# -eq 2 ]; then
+  VERSION="${2#v}"
+else
+  VERSION="$(grep -E '^version:[[:space:]]*' "$PUBSPEC" | head -n 1 | sed -E 's/^version:[[:space:]]*([^[:space:]#]+).*/\1/')"
+  if [ -z "$VERSION" ]; then
+    echo "Could not parse version from ${PUBSPEC}" >&2
+    exit 1
+  fi
+fi
+
+TAG="${PKG}-v${VERSION}"
+mkdir -p "$(dirname "$OUT_FILE")"
+
+echo "Downloading prebuilt_hashes.dart from release ${TAG}..."
+gh release download "$TAG" \
+  -p prebuilt_hashes.dart \
+  -O "$OUT_FILE" \
+  --clobber
+
+echo "✓ Updated ${OUT_FILE}"

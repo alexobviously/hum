@@ -1,6 +1,6 @@
 /// Version tag of the GitHub Release hosting prebuilt binaries for `hum_cpal`
 /// (`hum_cpal-v<prebuiltVersion>`).
-const prebuiltVersion = '0.1.3';
+const prebuiltVersion = '0.1.4';
 
 /// Expected lowercase hex SHA-256 digests for each prebuilt dynamic library.
 ///
@@ -9,23 +9,23 @@ const prebuiltVersion = '0.1.3';
 /// Cargo.
 const prebuiltAssetHashes = <String, String>{
   'hum_cpal_windows_x64.dll':
-      '1185e4ae3f491d54fc970816dd697a23297e06a5ffbd86687d0e08fe855079a3',
+      '64b8b8b6bc8efef4fd4ac79788ec1a4429e472d8b22d52ce963a15b41d06636d',
   'libhum_cpal_android_arm.so':
-      'c4faf0608edbcf2c67f58eaabad7f29584090624aa8132d8b6123f01ef3e36f3',
+      'be9a51aee11d2d90c0606c5bef5216aeccbf5a1e0bb706906f3516c2c40784d3',
   'libhum_cpal_android_arm64.so':
-      '7870d3a0cc5fc5ee72a2f62f15872fc939b810a1075ea305b4c11389e698b591',
+      'f5f76583a78fa16aeb6f114e4e5d57452198860f7bf6fc05b62942bb1e92d6ed',
   'libhum_cpal_android_x64.so':
-      '149f7a51db973390839e787ba125ecf6abcc7a1e4fc3df9af710f6caaea224fb',
+      '81582357b29802aeab5b7c71ff5b68759d25c7aff139e8fbbe500dea74321c95',
   'libhum_cpal_ios_arm64.dylib':
-      'a47f7e6e06d967ea0b299cf956599ee8d5d6b08f93275b4d3de5d0beb69ca0ab',
+      'bffbff11e916f51140358a332be8f9ec69429aa86c770825d87f0e03f1c8fe4d',
   'libhum_cpal_ios_sim_arm64.dylib':
-      'cb27eeed66944edae5166d651bdaf6b2852e43a7944f10246906f149242cb7a9',
+      '7c6aa111408d0cca57eaa356dde571a3e56406b4a1b68ab3a4a9c9583505046d',
   'libhum_cpal_ios_sim_x64.dylib':
-      '9aa3a10b508fccd5cb1f0595ac04c8053f8e090bd34b862cba5ee20a76526b70',
+      '5d67859e26a5dc9360cc8a357e76533eefa15b7a7936d76f278694c2ac2b198b',
   'libhum_cpal_linux_x64.so':
-      'a45e267cf8bc21cedc286d3f7fbef01dac7f9661219661dc2c85d3917ce4fe8e',
+      '0e35b0bdb0c23308dc9d949d589d399f7b051ea63e3a384de0515e6c45dd03af',
   'libhum_cpal_macos_arm64.dylib':
-      '61e956cfea99d1be4d843d1063dcc17358e3b6911dee9bcd4a6f880ac5970299',
+      '82949636b7eac920fb9f9fd097feff405ec2283b3974ae63d22c4eee43c1a7a1',
   'libhum_cpal_macos_x64.dylib':
-      '62dab34d239ea909a82b11fc4b9450906bb0c92f73e623223e854748aa1ed888',
+      '2848ce27d6fe71419a3909e0fb23db5c8a2a9579d6284dfab63134ecbcc5041b',
 };
