@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+set -e
+
+# Checks current formatting against what `cargo fmt` / `rustfmt` would produce.
+#
+# Usage:
+#   bin/format_rust               # Check formatting on changed Rust crates (dry-run)
+#   bin/format_rust --apply       # Apply formatting on changed Rust crates
+#   bin/format_rust --all         # Check formatting on all Rust crates in workspace
+#   bin/format_rust --all --apply # Apply formatting on all Rust crates in workspace
+#   bin/format_rust <path...>     # Check/apply formatting on specific .rs files or crate dirs
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT_DIR"
+
+APPLY=false
+ALL=false
+CUSTOM_TARGETS=()
+
+for arg in "$@"; do
+  case "$arg" in
+    --apply)
+      APPLY=true
+      ;;
+    --all)
+      ALL=true
+      ;;
+    -h|--help)
+      echo "Usage:"
+      echo "  bin/format_rust               Check formatting on changed Rust crates against main (dry-run)"
+      echo "  bin/format_rust --apply       Apply formatting to changed Rust crates"
+      echo "  bin/format_rust --all         Check formatting on all Rust crates in workspace"
+      echo "  bin/format_rust --all --apply Apply formatting to all Rust crates in workspace"
+      echo "  bin/format_rust <path...>     Check or format specific .rs files or crate directories"
+      exit 0
+      ;;
+    *)
+      CUSTOM_TARGETS+=("$arg")
+      ;;
+  esac
+done
+
+MANIFESTS=()
+RS_FILES=()
+
+find_manifest_for_file() {
+  local dir
+  dir="$(dirname "$1")"
+  while [ "$dir" != "." ] && [ "$dir" != "/" ]; do
+    if [ -f "$dir/Cargo.toml" ]; then
+      echo "$dir/Cargo.toml"
+      return 0
+    fi
+    dir="$(dirname "$dir")"
+  done
+  return 1
+}
+
+add_unique_manifest() {
+  local candidate="$1"
+  local existing
+  for existing in "${MANIFESTS[@]}"; do
+    if [ "$existing" = "$candidate" ]; then
+      return 0
+    fi
+  done
+  MANIFESTS+=("$candidate")
+}
+
+if [ ${#CUSTOM_TARGETS[@]} -gt 0 ]; then
+  for target in "${CUSTOM_TARGETS[@]}"; do
+    if [ -f "$target" ] && [[ "$target" == *Cargo.toml ]]; then
+      add_unique_manifest "$target"
+    elif [ -d "$target" ] && [ -f "$target/Cargo.toml" ]; then
+      add_unique_manifest "$target/Cargo.toml"
+    elif [ -d "$target" ] && [ -f "$target/rust/Cargo.toml" ]; then
+      add_unique_manifest "$target/rust/Cargo.toml"
+    elif [ -f "$target" ] && [[ "$target" == *.rs ]]; then
+      RS_FILES+=("$target")
+    else
+      echo "Unsupported target (expected .rs file, Cargo.toml, or crate directory): $target" >&2
+      exit 1
+    fi
+  done
+elif [ "$ALL" = true ]; then
+  for manifest in packages/*/rust/Cargo.toml; do
+    if [ -f "$manifest" ]; then
+      MANIFESTS+=("$manifest")
+    fi
+  done
+else
+  if [ -n "$GITHUB_BASE_REF" ]; then
+    BASE_REF=$(git rev-parse --verify HEAD^1 2>/dev/null || git rev-parse --verify "origin/$GITHUB_BASE_REF" 2>/dev/null || echo "$GITHUB_BASE_REF")
+  else
+    BASE_REF=$(git rev-parse --verify origin/main 2>/dev/null || git rev-parse --verify main 2>/dev/null || echo "HEAD~1")
+  fi
+
+  RAW_FILES=$( { git diff --name-only --diff-filter=d "$BASE_REF"; git ls-files --others --exclude-standard; } | grep '\.rs$' | sort -u || true )
+
+  if [ -n "$RAW_FILES" ]; then
+    while IFS= read -r file; do
+      if [ -f "$file" ]; then
+        if manifest=$(find_manifest_for_file "$file"); then
+          add_unique_manifest "$manifest"
+        else
+          RS_FILES+=("$file")
+        fi
+      fi
+    done <<< "$RAW_FILES"
+  fi
+fi
+
+TOTAL_TARGETS=$(( ${#MANIFESTS[@]} + ${#RS_FILES[@]} ))
+
+if [ "$TOTAL_TARGETS" -eq 0 ]; then
+  echo "No changed Rust files found to check."
+  exit 0
+fi
+
+if [ "$APPLY" = true ]; then
+  echo "Formatting $TOTAL_TARGETS Rust target(s)..."
+  for manifest in "${MANIFESTS[@]}"; do
+    cargo fmt --manifest-path "$manifest"
+  done
+  if [ ${#RS_FILES[@]} -gt 0 ]; then
+    rustfmt --edition 2024 "${RS_FILES[@]}"
+  fi
+  echo "✓ Formatting applied."
+else
+  echo "Checking formatting on $TOTAL_TARGETS Rust target(s)..."
+  CHANGED_FILES=()
+  FAILED=false
+
+  for manifest in "${MANIFESTS[@]}"; do
+    set +e
+    OUTPUT=$(cargo fmt --manifest-path "$manifest" -- --check -l 2>&1)
+    EXIT_CODE=$?
+    set -e
+    if [ $EXIT_CODE -ne 0 ]; then
+      FAILED=true
+      while IFS= read -r line; do
+        if [ -f "$line" ]; then
+          REL="${line#"$ROOT_DIR"/}"
+          CHANGED_FILES+=("$REL")
+        fi
+      done <<< "$OUTPUT"
+      if [ ${#CHANGED_FILES[@]} -eq 0 ] && [ -n "$OUTPUT" ]; then
+        echo "$OUTPUT"
+      fi
+    fi
+  done
+
+  if [ ${#RS_FILES[@]} -gt 0 ]; then
+    set +e
+    OUTPUT=$(rustfmt --edition 2024 --check -l "${RS_FILES[@]}" 2>&1)
+    EXIT_CODE=$?
+    set -e
+    if [ $EXIT_CODE -ne 0 ]; then
+      FAILED=true
+      while IFS= read -r line; do
+        if [ -f "$line" ]; then
+          REL="${line#"$ROOT_DIR"/}"
+          CHANGED_FILES+=("$REL")
+        fi
+      done <<< "$OUTPUT"
+      if [ ${#CHANGED_FILES[@]} -eq 0 ] && [ -n "$OUTPUT" ]; then
+        echo "$OUTPUT"
+      fi
+    fi
+  fi
+
+  if [ "$FAILED" = true ]; then
+    if [ ${#CHANGED_FILES[@]} -gt 0 ]; then
+      echo ""
+      echo "❌ Incorrect Rust formatting detected in ${#CHANGED_FILES[@]} file(s):"
+      for file in "${CHANGED_FILES[@]}"; do
+        echo "  - $file"
+        if [ -n "$GITHUB_ACTIONS" ]; then
+          echo "::error file=$file,line=1::File is not formatted. Run 'bin/format_rust --apply' to fix."
+        fi
+      done
+      echo ""
+      echo "Run 'bin/format_rust --apply' to fix them."
+    fi
+    exit 1
+  else
+    echo "✓ All Rust files properly formatted."
+  fi
+fi

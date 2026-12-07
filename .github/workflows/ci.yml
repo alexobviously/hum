@@ -49,7 +49,7 @@ jobs:
         run: ./bin/format
 
       - name: Check Rust formatting
-        run: cargo fmt --manifest-path packages/hum_cpal/rust/Cargo.toml --check
+        run: ./bin/format_rust --all
 
       - name: Register Dart problem matcher
         run: echo "::add-matcher::.github/dart-problem-matcher.json"
