@@ -1,5 +1,6 @@
 ## 0.1.5
 * PCM24 wav export.
+* Added `streamNotices` (non-fatal notices that happen on the audio thread, e.g. device changed), `outputHardwareBufferSizeFrames`, and `inputHardwareBufferSizeFrames` (number of frames actually requested by hardware) to `AudioHost`. 
 
 ## 0.1.4
 * `EventChannel` system for event-driven data (MIDI, OSC, etc) that processors in the engine can receive directly, without a graph rebuild.

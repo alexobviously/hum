@@ -9,6 +9,8 @@ Future<HumAudioSession> openPlatformSession({
   int? outputChannels,
   int? inputChannels,
   int bufferFrames = 2048,
+  int? outputHardwareBufferFrames,
+  int? inputHardwareBufferFrames,
   String? outputDeviceId,
   String? inputDeviceId,
 }) {

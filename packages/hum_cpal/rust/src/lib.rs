@@ -7,18 +7,22 @@ mod playback;
 mod thread_priority;
 
 pub use capture::{
-    HumCaptureHandle, hum_cpal_capture_available_read, hum_cpal_capture_close,
+    HumCaptureHandle, hum_cpal_capture_available_read,
+    hum_cpal_capture_buffer_size, hum_cpal_capture_close,
     hum_cpal_capture_create, hum_cpal_capture_is_stopped,
-    hum_cpal_capture_overruns, hum_cpal_capture_read,
-    hum_cpal_capture_take_error,
+    hum_cpal_capture_last_callback_frames, hum_cpal_capture_overruns,
+    hum_cpal_capture_read, hum_cpal_capture_take_error,
+    hum_cpal_capture_take_notices,
 };
 pub use devices::hum_cpal_probe_devices_json;
 pub use ffi::hum_cpal_free_string;
 pub use playback::{
     HumPlaybackHandle, hum_cpal_playback_available_write,
-    hum_cpal_playback_close, hum_cpal_playback_create,
-    hum_cpal_playback_is_stopped, hum_cpal_playback_take_error,
-    hum_cpal_playback_underruns, hum_cpal_playback_write,
+    hum_cpal_playback_buffer_size, hum_cpal_playback_close,
+    hum_cpal_playback_create, hum_cpal_playback_is_stopped,
+    hum_cpal_playback_last_callback_frames, hum_cpal_playback_take_error,
+    hum_cpal_playback_take_notices, hum_cpal_playback_underruns,
+    hum_cpal_playback_write,
 };
 pub use thread_priority::hum_cpal_set_thread_priority;
 
@@ -67,6 +71,9 @@ mod tests {
             assert!(hum_cpal_playback_is_stopped(ptr::null()));
             assert!(hum_cpal_playback_take_error(ptr::null()).is_null());
             assert_eq!(hum_cpal_playback_underruns(ptr::null()), 0);
+            assert_eq!(hum_cpal_playback_buffer_size(ptr::null()), 0);
+            assert_eq!(hum_cpal_playback_last_callback_frames(ptr::null()), 0);
+            assert_eq!(hum_cpal_playback_take_notices(ptr::null()), 0);
             hum_cpal_playback_close(ptr::null_mut());
         }
     }
@@ -98,6 +105,9 @@ mod tests {
             assert!(hum_cpal_capture_is_stopped(ptr::null()));
             assert!(hum_cpal_capture_take_error(ptr::null()).is_null());
             assert_eq!(hum_cpal_capture_overruns(ptr::null()), 0);
+            assert_eq!(hum_cpal_capture_buffer_size(ptr::null()), 0);
+            assert_eq!(hum_cpal_capture_last_callback_frames(ptr::null()), 0);
+            assert_eq!(hum_cpal_capture_take_notices(ptr::null()), 0);
             hum_cpal_capture_close(ptr::null_mut());
         }
     }

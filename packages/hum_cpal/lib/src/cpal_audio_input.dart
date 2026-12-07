@@ -4,7 +4,8 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:hum/hum.dart';
 
-import 'cpal_audio_output.dart' show CpalThreadPriority;
+import 'cpal_audio_output.dart'
+    show CpalThreadPriority, decodeCpalStreamNotices;
 import 'cpal_bindings.dart';
 import 'cpal_playback_pacer.dart';
 
@@ -94,6 +95,28 @@ class CpalAudioInputDriver({
   /// Read underrun count (blocks where fewer than [vectorSize] frames were
   /// ready and the remainder was zero-filled).
   int get underruns => _underruns;
+
+  /// Active hardware buffer period in frames queried from the OS backend, or
+  /// `null` when the stream is closed or the backend does not report it.
+  @override
+  int? get hardwareBufferSizeFrames {
+    if (_handle == nullptr) return null;
+    final size = humCpalCaptureBufferSize(_handle);
+    return size > 0 ? size : null;
+  }
+
+  /// Frame count observed in the most recent hardware input callback, or `0`
+  /// when closed or before the first callback has fired.
+  int get lastCallbackFrames =>
+      _handle == nullptr ? 0 : humCpalCaptureLastCallbackFrames(_handle);
+
+  /// Returns and clears any non-fatal [AudioStreamNoticeKind]s observed since
+  /// the last call.
+  @override
+  Set<AudioStreamNoticeKind> takeStreamNotices() {
+    if (_handle == nullptr) return const {};
+    return decodeCpalStreamNotices(humCpalCaptureTakeNotices(_handle));
+  }
 
   @override
   void start(ProcessContext context) {

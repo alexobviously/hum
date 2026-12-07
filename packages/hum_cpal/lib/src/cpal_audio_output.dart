@@ -22,6 +22,19 @@ enum CpalThreadPriority(
   userInteractive(1),
 }
 
+/// Decodes a native `hum_cpal_*_take_notices` bitmask into
+/// [AudioStreamNoticeKind]s.
+///
+/// Returns an empty `const` set when [mask] is `0` so hot-loop polling is
+/// zero-allocation.
+Set<AudioStreamNoticeKind> decodeCpalStreamNotices(int mask) {
+  if (mask == 0) return const {};
+  return {
+    if ((mask & 1) != 0) .deviceChanged,
+    if ((mask & 2) != 0) .realtimeDenied,
+  };
+}
+
 /// Immutable, isolate-sendable configuration descriptor for an [AudioOutput]
 /// that streams audio to a native `cpal` hardware playback device.
 ///
@@ -104,6 +117,28 @@ class CpalAudioOutputDriver({
   /// Hardware callback underrun count observed since [start].
   int get underruns =>
       _handle == nullptr ? 0 : humCpalPlaybackUnderruns(_handle);
+
+  /// Active hardware buffer period in frames queried from the OS backend, or
+  /// `null` when the stream is closed or the backend does not report it.
+  @override
+  int? get hardwareBufferSizeFrames {
+    if (_handle == nullptr) return null;
+    final size = humCpalPlaybackBufferSize(_handle);
+    return size > 0 ? size : null;
+  }
+
+  /// Frame count observed in the most recent hardware output callback, or `0`
+  /// when closed or before the first callback has fired.
+  int get lastCallbackFrames =>
+      _handle == nullptr ? 0 : humCpalPlaybackLastCallbackFrames(_handle);
+
+  /// Returns and clears any non-fatal [AudioStreamNoticeKind]s observed since
+  /// the last call.
+  @override
+  Set<AudioStreamNoticeKind> takeStreamNotices() {
+    if (_handle == nullptr) return const {};
+    return decodeCpalStreamNotices(humCpalPlaybackTakeNotices(_handle));
+  }
 
   // TODO: consider result-based error handling instead of exceptions
   @override

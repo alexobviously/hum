@@ -29,6 +29,12 @@ class HumAudioSession({
   /// Number of input channels configured (0 when input is disabled).
   final int inputChannels = 0,
 
+  /// Resolved output device ID when output is enabled, if known.
+  final String? outputDeviceId,
+
+  /// Resolved input device ID when input is enabled, if known.
+  final String? inputDeviceId,
+
   Future<void> Function()? onDispose,
 }) {
   final Future<void> Function()? _onDisposeCallback = onDispose;
@@ -50,6 +56,8 @@ class HumAudioSession({
     int? outputChannels,
     int? inputChannels,
     int bufferFrames = 2048,
+    int? outputHardwareBufferFrames,
+    int? inputHardwareBufferFrames,
     String? outputDeviceId,
     String? inputDeviceId,
   }) => openPlatformSession(
@@ -60,6 +68,8 @@ class HumAudioSession({
     outputChannels: outputChannels,
     inputChannels: inputChannels,
     bufferFrames: bufferFrames,
+    outputHardwareBufferFrames: outputHardwareBufferFrames,
+    inputHardwareBufferFrames: inputHardwareBufferFrames,
     outputDeviceId: outputDeviceId,
     inputDeviceId: inputDeviceId,
   );
@@ -75,6 +85,19 @@ class HumAudioSession({
 
   /// Broadcast stream of asynchronous runtime errors during playback.
   Stream<AudioPlaybackError> get playbackErrors => host.playbackErrors;
+
+  /// Broadcast stream of non-fatal backend notices (such as audio route
+  /// changes or denied real-time priority) during playback.
+  Stream<AudioStreamNotice> get streamNotices => host.streamNotices;
+
+  /// Active output hardware buffer period in frames reported by the running
+  /// output driver, or `null` when idle or unsupported by the backend.
+  int? get outputHardwareBufferSizeFrames =>
+      host.outputHardwareBufferSizeFrames;
+
+  /// Active input hardware buffer period in frames reported by the running
+  /// input driver, or `null` when idle or unsupported by the backend.
+  int? get inputHardwareBufferSizeFrames => host.inputHardwareBufferSizeFrames;
 
   /// Compiles, validates, and installs the audio graph on [host].
   List<NodeDiagnostic> setGraph({

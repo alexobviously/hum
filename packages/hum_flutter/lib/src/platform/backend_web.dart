@@ -18,6 +18,8 @@ Future<HumAudioSession> openPlatformSession({
   int? outputChannels,
   int? inputChannels,
   int bufferFrames = 2048,
+  int? outputHardwareBufferFrames,
+  int? inputHardwareBufferFrames,
   String? outputDeviceId,
   String? inputDeviceId,
 }) async {
@@ -65,6 +67,8 @@ Future<HumAudioSession> openPlatformSession({
     input: input,
     outputChannels: resolvedOutChannels,
     inputChannels: resolvedInChannels,
+    outputDeviceId: enableOutput ? outputDeviceId : null,
+    inputDeviceId: enableInput ? inputDeviceId : null,
     onDispose: () async {
       try {
         await audioCtx.close().toDart;

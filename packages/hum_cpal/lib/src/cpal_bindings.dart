@@ -102,6 +102,32 @@ external Pointer<Utf8> humCpalPlaybackTakeError(
 )
 external int humCpalPlaybackUnderruns(Pointer<HumPlaybackHandle> handle);
 
+/// Returns the active hardware buffer period in frames, or `0` if unknown.
+@Native<Uint32 Function(Pointer<HumPlaybackHandle>)>(
+  isLeaf: true,
+  symbol: 'hum_cpal_playback_buffer_size',
+)
+external int humCpalPlaybackBufferSize(Pointer<HumPlaybackHandle> handle);
+
+/// Returns the frame count observed in the most recent hardware callback, or
+/// `0` before the first callback has fired.
+@Native<Uint32 Function(Pointer<HumPlaybackHandle>)>(
+  isLeaf: true,
+  symbol: 'hum_cpal_playback_last_callback_frames',
+)
+external int humCpalPlaybackLastCallbackFrames(
+  Pointer<HumPlaybackHandle> handle,
+);
+
+/// Returns and clears the bitmask of non-fatal stream notices observed so far.
+///
+/// Bit 0 (`1`): `DeviceChanged`. Bit 1 (`2`): `RealtimeDenied`.
+@Native<Uint32 Function(Pointer<HumPlaybackHandle>)>(
+  isLeaf: true,
+  symbol: 'hum_cpal_playback_take_notices',
+)
+external int humCpalPlaybackTakeNotices(Pointer<HumPlaybackHandle> handle);
+
 /// Stops the playback stream and frees all associated Rust resources.
 @Native<Void Function(Pointer<HumPlaybackHandle>)>(
   symbol: 'hum_cpal_playback_close',
@@ -177,6 +203,30 @@ external Pointer<Utf8> humCpalCaptureTakeError(
   symbol: 'hum_cpal_capture_overruns',
 )
 external int humCpalCaptureOverruns(Pointer<HumCaptureHandle> handle);
+
+/// Returns the active hardware buffer period in frames, or `0` if unknown.
+@Native<Uint32 Function(Pointer<HumCaptureHandle>)>(
+  isLeaf: true,
+  symbol: 'hum_cpal_capture_buffer_size',
+)
+external int humCpalCaptureBufferSize(Pointer<HumCaptureHandle> handle);
+
+/// Returns the frame count observed in the most recent hardware callback, or
+/// `0` before the first callback has fired.
+@Native<Uint32 Function(Pointer<HumCaptureHandle>)>(
+  isLeaf: true,
+  symbol: 'hum_cpal_capture_last_callback_frames',
+)
+external int humCpalCaptureLastCallbackFrames(Pointer<HumCaptureHandle> handle);
+
+/// Returns and clears the bitmask of non-fatal stream notices observed so far.
+///
+/// Bit 0 (`1`): `DeviceChanged`. Bit 1 (`2`): `RealtimeDenied`.
+@Native<Uint32 Function(Pointer<HumCaptureHandle>)>(
+  isLeaf: true,
+  symbol: 'hum_cpal_capture_take_notices',
+)
+external int humCpalCaptureTakeNotices(Pointer<HumCaptureHandle> handle);
 
 /// Stops the capture stream and frees all associated Rust resources.
 @Native<Void Function(Pointer<HumCaptureHandle>)>(

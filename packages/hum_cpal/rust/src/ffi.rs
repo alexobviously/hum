@@ -2,6 +2,12 @@ use std::ffi::{CStr, CString, c_char};
 use std::panic::{AssertUnwindSafe, UnwindSafe, catch_unwind};
 use std::ptr;
 
+/// Bitflag indicating `cpal::ErrorKind::DeviceChanged` was observed.
+pub const NOTICE_DEVICE_CHANGED: u32 = 1 << 0;
+
+/// Bitflag indicating `cpal::ErrorKind::RealtimeDenied` was observed.
+pub const NOTICE_REALTIME_DENIED: u32 = 1 << 1;
+
 /// Converts an optional nullable C string pointer into an optional `&str`.
 ///
 /// Returns `Ok(None)` when `ptr` is null, or `Err` if the bytes are not valid UTF-8.

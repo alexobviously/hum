@@ -1,19 +1,23 @@
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
 };
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, SampleFormat, StreamConfig, SupportedBufferSize};
 
+use crate::ffi::{NOTICE_DEVICE_CHANGED, NOTICE_REALTIME_DENIED};
+
 /// Active playback stream and lock-free ring buffer producer handle.
 pub struct HumPlaybackHandle {
     producer: rtrb::Producer<f32>,
-    _stream: cpal::Stream,
+    stream: cpal::Stream,
     channels: usize,
     stopped: Arc<AtomicBool>,
     last_error: Arc<Mutex<Option<String>>>,
     underruns: Arc<AtomicU64>,
+    last_callback_frames: Arc<AtomicU32>,
+    notices: Arc<AtomicU32>,
 }
 
 fn find_output_device(
@@ -141,11 +145,15 @@ impl HumPlaybackHandle {
         let stopped = Arc::new(AtomicBool::new(false));
         let last_error = Arc::new(Mutex::new(None));
         let underruns = Arc::new(AtomicU64::new(0));
+        let last_callback_frames = Arc::new(AtomicU32::new(0));
+        let notices = Arc::new(AtomicU32::new(0));
 
         let data_underruns = Arc::clone(&underruns);
+        let data_callback_frames = Arc::clone(&last_callback_frames);
         let error_underruns = Arc::clone(&underruns);
         let error_stopped = Arc::clone(&stopped);
         let error_message = Arc::clone(&last_error);
+        let error_notices = Arc::clone(&notices);
 
         let config = StreamConfig {
             channels: channels_u16,
@@ -161,6 +169,10 @@ impl HumPlaybackHandle {
             .build_output_stream(
                 config,
                 move |output: &mut [f32], _| {
+                    data_callback_frames.store(
+                        (output.len() / channels_usize) as u32,
+                        Ordering::Relaxed,
+                    );
                     let available = consumer.slots().min(output.len());
                     if available > 0
                         && let Ok(chunk) = consumer.read_chunk(available)
@@ -180,10 +192,16 @@ impl HumPlaybackHandle {
                     cpal::ErrorKind::Xrun => {
                         error_underruns.fetch_add(1, Ordering::Relaxed);
                     }
-                    // TODO: surface non-fatal stream notices (realtime denied,
-                    // route changes) to Dart instead of silently swallowing them.
-                    cpal::ErrorKind::RealtimeDenied
-                    | cpal::ErrorKind::DeviceChanged => {}
+                    cpal::ErrorKind::DeviceChanged => {
+                        error_notices
+                            .fetch_or(NOTICE_DEVICE_CHANGED, Ordering::Release);
+                    }
+                    cpal::ErrorKind::RealtimeDenied => {
+                        error_notices.fetch_or(
+                            NOTICE_REALTIME_DENIED,
+                            Ordering::Release,
+                        );
+                    }
                     _ => {
                         if let Ok(mut guard) = error_message.lock() {
                             *guard = Some(err.to_string());
@@ -201,11 +219,13 @@ impl HumPlaybackHandle {
 
         Ok(Self {
             producer,
-            _stream: stream,
+            stream,
             channels: channels_usize,
             stopped,
             last_error,
             underruns,
+            last_callback_frames,
+            notices,
         })
     }
 
@@ -252,6 +272,23 @@ impl HumPlaybackHandle {
 
     pub fn underruns(&self) -> u64 {
         self.underruns.load(Ordering::Relaxed)
+    }
+
+    /// Queries the host for the active hardware buffer period in frames, or
+    /// returns `0` if unsupported by the backend.
+    pub fn buffer_size(&self) -> u32 {
+        self.stream.buffer_size().unwrap_or(0)
+    }
+
+    /// Frame count passed to the most recent hardware output callback, or `0`
+    /// before the first callback has fired.
+    pub fn last_callback_frames(&self) -> u32 {
+        self.last_callback_frames.load(Ordering::Relaxed)
+    }
+
+    /// Returns and clears the bitmask of non-fatal stream notices observed so far.
+    pub fn take_notices(&self) -> u32 {
+        self.notices.swap(0, Ordering::AcqRel)
     }
 
     pub fn take_error(&self) -> Option<String> {
@@ -399,6 +436,51 @@ pub unsafe extern "C" fn hum_cpal_playback_underruns(
         return 0;
     };
     handle.underruns()
+}
+
+/// Returns the active hardware buffer size in frames, or `0` if unknown.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_playback_create].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_playback_buffer_size(
+    handle: *const HumPlaybackHandle,
+) -> u32 {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return 0;
+    };
+    handle.buffer_size()
+}
+
+/// Returns the frame count observed in the most recent hardware callback, or
+/// `0` before any callback has run.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_playback_create].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_playback_last_callback_frames(
+    handle: *const HumPlaybackHandle,
+) -> u32 {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return 0;
+    };
+    handle.last_callback_frames()
+}
+
+/// Returns and clears the bitmask of non-fatal stream notices observed so far.
+///
+/// Bit 0 (`1`): `DeviceChanged`. Bit 1 (`2`): `RealtimeDenied`.
+///
+/// # Safety
+/// `handle` must be null or a live pointer returned by [hum_cpal_playback_create].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn hum_cpal_playback_take_notices(
+    handle: *const HumPlaybackHandle,
+) -> u32 {
+    let Some(handle) = (unsafe { handle.as_ref() }) else {
+        return 0;
+    };
+    handle.take_notices()
 }
 
 /// Stops and frees a playback handle. No-op when `handle` is null.

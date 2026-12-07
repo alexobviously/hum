@@ -60,6 +60,11 @@ class const _PlaybackErrorMessage({
   final String? stackTrace,
 }) extends _EngineToHostMessage;
 
+class const _StreamNoticeMessage({
+  required final int session,
+  required final AudioStreamNotice notice,
+}) extends _EngineToHostMessage;
+
 class const _TelemetryBatchMessage({
   required final Int32List meta,
   required final Float32List data,
@@ -117,14 +122,48 @@ void _audioWorkerEntry(
   final Map<int, SendPort> pendingStartPorts = {};
   final Map<int, SendPort> pendingStopPorts = {};
 
-  void completeStartWaiter([int? session]) {
+  void completeStartWaiter([int? session, Object? payload]) {
     if (session != null) {
-      pendingStartPorts.remove(session)?.send(null);
+      pendingStartPorts.remove(session)?.send(payload);
     } else if (pendingStartPorts.isNotEmpty) {
       for (final port in pendingStartPorts.values) {
         port.send(null);
       }
       pendingStartPorts.clear();
+    }
+  }
+
+  void pollNotices(
+    int session,
+    AudioOutputDriver? driver,
+    AudioInputDriver? inputDriver,
+  ) {
+    if (isDisposed) return;
+    if (driver != null) {
+      final notices = driver.takeStreamNotices();
+      if (notices.isNotEmpty) {
+        for (final kind in notices) {
+          args.hostSendPort.send(
+            _StreamNoticeMessage(
+              session: session,
+              notice: AudioStreamNotice(direction: .output, kind: kind),
+            ),
+          );
+        }
+      }
+    }
+    if (inputDriver != null) {
+      final notices = inputDriver.takeStreamNotices();
+      if (notices.isNotEmpty) {
+        for (final kind in notices) {
+          args.hostSendPort.send(
+            _StreamNoticeMessage(
+              session: session,
+              notice: AudioStreamNotice(direction: .input, kind: kind),
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -274,6 +313,7 @@ void _audioWorkerEntry(
           activeAudioPort!.send(channelCopies);
         }
         pacer.onBlockProcessed();
+        pollNotices(session, driver, inputDriver);
       }
     } catch (e, st) {
       loopError = e;
@@ -414,7 +454,11 @@ void _audioWorkerEntry(
             driver?.createPacer(context) ??
             inputDriver?.createPacer(context) ??
             StopwatchPlaybackPacer(context: context);
-        completeStartWaiter(session);
+        pollNotices(session, driver, inputDriver);
+        completeStartWaiter(session, (
+          outputBufferFrames: driver?.hardwareBufferSizeFrames,
+          inputBufferFrames: inputDriver?.hardwareBufferSizeFrames,
+        ));
         runPlaybackLoop(session, driver, inputDriver, pacer, safetyGuard);
       case _StopPlaybackMessage(:final replyPort):
         if (isPlaying) {
@@ -468,9 +512,13 @@ class IsolateAudioHost._({
 }) extends AudioHost {
   final StreamController<AudioPlaybackError> _errorController =
       StreamController<AudioPlaybackError>.broadcast();
+  final StreamController<AudioStreamNotice> _noticeController =
+      StreamController<AudioStreamNotice>.broadcast();
   final StreamController<EngineStats> _statsController =
       StreamController<EngineStats>.broadcast();
   EngineStats? _latestStats;
+  int? _outputHardwareBufferSizeFrames;
+  int? _inputHardwareBufferSizeFrames;
   final TelemetryRegistry _telemetry = TelemetryRegistry();
   late final EventRegistry _events = EventRegistry(sendEventById);
   GraphSnapshot _currentSnapshot = .empty;
@@ -514,6 +562,8 @@ class IsolateAudioHost._({
           :final stackTrace,
         ):
           host._handleWorkerPlaybackError(session, error, stackTrace);
+        case _StreamNoticeMessage(:final session, :final notice):
+          host._handleWorkerStreamNotice(session, notice);
         case _TelemetryBatchMessage(:final meta, :final data, :final count):
           host._telemetry.dispatch(meta, data, count);
         case _StatsMessage(:final stats):
@@ -661,6 +711,15 @@ class IsolateAudioHost._({
   Stream<AudioPlaybackError> get playbackErrors => _errorController.stream;
 
   @override
+  Stream<AudioStreamNotice> get streamNotices => _noticeController.stream;
+
+  @override
+  int? get outputHardwareBufferSizeFrames => _outputHardwareBufferSizeFrames;
+
+  @override
+  int? get inputHardwareBufferSizeFrames => _inputHardwareBufferSizeFrames;
+
+  @override
   Stream<EngineStats> get stats => _statsController.stream;
 
   @override
@@ -674,6 +733,12 @@ class IsolateAudioHost._({
     }
   }
 
+  void _handleWorkerStreamNotice(int session, AudioStreamNotice notice) {
+    if (_isDisposed || _noticeController.isClosed) return;
+    if (session != _playbackSession || !_isPlaying) return;
+    _noticeController.add(notice);
+  }
+
   void _handleWorkerPlaybackError(
     int session,
     Object error,
@@ -683,6 +748,8 @@ class IsolateAudioHost._({
     // Sync host state when the active session dies unexpectedly on the worker.
     if (session == _playbackSession && _isPlaying) {
       _isPlaying = false;
+      _outputHardwareBufferSizeFrames = null;
+      _inputHardwareBufferSizeFrames = null;
       _audioReceivePort?.close();
       _audioReceivePort = null;
       unawaited(_closeHostDriver(waitForExit: false));
@@ -763,6 +830,12 @@ class IsolateAudioHost._({
           reply.error,
           StackTrace.fromString(reply.stackTrace ?? ''),
         );
+      }
+      if (session == _playbackSession &&
+          _isPlaying &&
+          reply is ({int? outputBufferFrames, int? inputBufferFrames})) {
+        _outputHardwareBufferSizeFrames = reply.outputBufferFrames;
+        _inputHardwareBufferSizeFrames = reply.inputBufferFrames;
       }
       return;
     }
@@ -852,6 +925,9 @@ class IsolateAudioHost._({
       try {
         await driver.close(waitForExit: !_isDisposed);
       } catch (_) {}
+    } else if (reply is ({int? outputBufferFrames, int? inputBufferFrames})) {
+      _outputHardwareBufferSizeFrames = driver.hardwareBufferSizeFrames;
+      _inputHardwareBufferSizeFrames = reply.inputBufferFrames;
     }
   }
 
@@ -871,6 +947,8 @@ class IsolateAudioHost._({
   Future<void> stopPlayback() async {
     if (!_isPlaying) return;
     _isPlaying = false;
+    _outputHardwareBufferSizeFrames = null;
+    _inputHardwareBufferSizeFrames = null;
     ++_playbackSession;
     final stopReplyPort = ReceivePort();
     _engineSendPort.send(_StopPlaybackMessage(stopReplyPort.sendPort));
@@ -901,6 +979,7 @@ class IsolateAudioHost._({
     await _telemetry.dispose();
     _events.dispose();
     await _statsController.close();
+    await _noticeController.close();
     await _errorController.close();
     _isolate.kill();
   }

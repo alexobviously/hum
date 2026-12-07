@@ -14,6 +14,8 @@ Future<HumAudioSession> openPlatformSession({
   int? outputChannels,
   int? inputChannels,
   int bufferFrames = 2048,
+  int? outputHardwareBufferFrames,
+  int? inputHardwareBufferFrames,
   String? outputDeviceId,
   String? inputDeviceId,
 }) async {
@@ -66,12 +68,20 @@ Future<HumAudioSession> openPlatformSession({
 
   final host = await IsolateAudioHost.spawn(context: context);
 
+  final resolvedOutDeviceId = enableOutput
+      ? (outDevice?.id ?? outputDeviceId)
+      : null;
+  final resolvedInDeviceId = enableInput
+      ? (inDevice?.id ?? inputDeviceId)
+      : null;
+
   final output = enableOutput
       ? CpalAudioOutput(
           numChannels: resolvedOutChannels,
           vectorSize: resolvedVectorSize,
           deviceId: outputDeviceId,
           bufferFrames: bufferFrames,
+          hardwareBufferFrames: outputHardwareBufferFrames,
         )
       : null;
 
@@ -81,6 +91,7 @@ Future<HumAudioSession> openPlatformSession({
           vectorSize: resolvedVectorSize,
           deviceId: inputDeviceId,
           bufferFrames: bufferFrames,
+          hardwareBufferFrames: inputHardwareBufferFrames,
         )
       : null;
 
@@ -90,6 +101,8 @@ Future<HumAudioSession> openPlatformSession({
     input: input,
     outputChannels: resolvedOutChannels,
     inputChannels: resolvedInChannels,
+    outputDeviceId: resolvedOutDeviceId,
+    inputDeviceId: resolvedInDeviceId,
   );
 }
 

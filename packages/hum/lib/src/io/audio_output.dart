@@ -55,6 +55,17 @@ abstract class const AudioOutputDriver() {
   /// [StopwatchPlaybackPacer].
   PlaybackPacer? createPacer(ProcessContext context) => null;
 
+  /// Active OS/hardware buffer period in frames after [start], or `null` when
+  /// unknown or not applicable to this driver.
+  int? get hardwareBufferSizeFrames => null;
+
+  /// Returns and clears any non-fatal [AudioStreamNoticeKind]s observed since
+  /// the last call.
+  ///
+  /// Implementations should return an empty `const` collection when no notices
+  /// are pending so the playback loop stays zero-allocation.
+  Iterable<AudioStreamNoticeKind> takeStreamNotices() => const [];
+
   /// Writes one block of multi-channel audio to the destination.
   ///
   /// Zero heap allocations should occur during steady-state calls.

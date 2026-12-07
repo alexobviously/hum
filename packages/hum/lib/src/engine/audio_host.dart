@@ -16,6 +16,45 @@ class const AudioPlaybackError({
   String toString() => 'AudioPlaybackError($error)';
 }
 
+/// Direction of an active audio stream.
+enum AudioStreamDirection {
+  /// Hardware or virtual playback output stream.
+  output,
+
+  /// Hardware or virtual capture input stream.
+  input,
+}
+
+/// Non-fatal stream notice reported by an audio backend without stopping the
+/// stream.
+enum AudioStreamNoticeKind {
+  /// The OS audio route or active device configuration changed (e.g.
+  /// headphones plugged/unplugged or sample rate/period changed).
+  deviceChanged,
+
+  /// The OS denied real-time thread priority promotion for the audio callback.
+  realtimeDenied,
+}
+
+/// A non-fatal notice emitted on [AudioHost.streamNotices] during active
+/// playback or capture.
+class const AudioStreamNotice({
+  required final AudioStreamDirection direction,
+  required final AudioStreamNoticeKind kind,
+}) {
+  @override
+  bool operator ==(Object other) =>
+      other is AudioStreamNotice &&
+      other.direction == direction &&
+      other.kind == kind;
+
+  @override
+  int get hashCode => Object.hash(direction, kind);
+
+  @override
+  String toString() => 'AudioStreamNotice(${direction.name}, ${kind.name})';
+}
+
 /// The main controller and coordinator for declarative audio graphs.
 ///
 /// Manages graph compilation, state snapshots, and communicates transactions
@@ -98,6 +137,18 @@ abstract class const AudioHost() {
 
   /// Broadcast stream of asynchronous errors occurring during active playback.
   Stream<AudioPlaybackError> get playbackErrors;
+
+  /// Broadcast stream of non-fatal backend notices (such as audio route
+  /// changes or denied real-time priority) occurring during active playback.
+  Stream<AudioStreamNotice> get streamNotices;
+
+  /// Active output hardware buffer period in frames reported by the running
+  /// output driver, or `null` when idle or unsupported by the backend.
+  int? get outputHardwareBufferSizeFrames;
+
+  /// Active input hardware buffer period in frames reported by the running
+  /// input driver, or `null` when idle or unsupported by the backend.
+  int? get inputHardwareBufferSizeFrames;
 
   /// Broadcast stream of periodic [EngineStats] (DSP load, block timings,
   /// overruns) emitted at the host's telemetry interval.

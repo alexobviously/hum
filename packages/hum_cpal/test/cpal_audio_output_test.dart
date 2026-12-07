@@ -171,9 +171,36 @@ void main() {
           );
           expect(driver.isOpen, isTrue);
           expect(driver.isStopped, isFalse);
+          expect(driver.takeStreamNotices(), isEmpty);
+          // On backends supporting StreamTrait::buffer_size() (e.g. CoreAudio),
+          // the queried size is positive when non-null.
+          final queriedSize = driver.hardwareBufferSizeFrames;
+          if (queriedSize != null) {
+            expect(queriedSize, greaterThan(0));
+          }
+          expect(driver.lastCallbackFrames, greaterThanOrEqualTo(0));
         } finally {
           await driver.close();
         }
+        expect(driver.hardwareBufferSizeFrames, isNull);
+        expect(driver.lastCallbackFrames, equals(0));
+        expect(driver.takeStreamNotices(), isEmpty);
+        expect(decodeCpalStreamNotices(0), isEmpty);
+        expect(
+          decodeCpalStreamNotices(1),
+          equals({AudioStreamNoticeKind.deviceChanged}),
+        );
+        expect(
+          decodeCpalStreamNotices(2),
+          equals({AudioStreamNoticeKind.realtimeDenied}),
+        );
+        expect(
+          decodeCpalStreamNotices(3),
+          equals({
+            AudioStreamNoticeKind.deviceChanged,
+            AudioStreamNoticeKind.realtimeDenied,
+          }),
+        );
       },
     );
 

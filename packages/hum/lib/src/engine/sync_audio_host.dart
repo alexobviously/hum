@@ -25,9 +25,40 @@ class SyncAudioHost({
   Completer<void>? _playbackCompleter;
   final StreamController<AudioPlaybackError> _errorController =
       StreamController<AudioPlaybackError>.broadcast();
+  final StreamController<AudioStreamNotice> _noticeController =
+      StreamController<AudioStreamNotice>.broadcast();
   final StreamController<EngineStats> _statsController =
       StreamController<EngineStats>.broadcast();
   EngineStats? _latestStats;
+  int? _outputHardwareBufferSizeFrames;
+  int? _inputHardwareBufferSizeFrames;
+
+  void _pollNotices(
+    AudioOutputDriver? outputDriver,
+    AudioInputDriver? inputDriver,
+  ) {
+    if (_isDisposed || _noticeController.isClosed) return;
+    if (outputDriver != null) {
+      final notices = outputDriver.takeStreamNotices();
+      if (notices.isNotEmpty) {
+        for (final kind in notices) {
+          _noticeController.add(
+            AudioStreamNotice(direction: .output, kind: kind),
+          );
+        }
+      }
+    }
+    if (inputDriver != null) {
+      final notices = inputDriver.takeStreamNotices();
+      if (notices.isNotEmpty) {
+        for (final kind in notices) {
+          _noticeController.add(
+            AudioStreamNotice(direction: .input, kind: kind),
+          );
+        }
+      }
+    }
+  }
 
   void _handleStats(EngineStats stats) {
     if (_isDisposed) return;
@@ -55,6 +86,15 @@ class SyncAudioHost({
 
   @override
   Stream<AudioPlaybackError> get playbackErrors => _errorController.stream;
+
+  @override
+  Stream<AudioStreamNotice> get streamNotices => _noticeController.stream;
+
+  @override
+  int? get outputHardwareBufferSizeFrames => _outputHardwareBufferSizeFrames;
+
+  @override
+  int? get inputHardwareBufferSizeFrames => _inputHardwareBufferSizeFrames;
 
   @override
   Stream<EngineStats> get stats => _statsController.stream;
@@ -274,6 +314,9 @@ class SyncAudioHost({
       }
     }
 
+    _outputHardwareBufferSizeFrames = outputDriver?.hardwareBufferSizeFrames;
+    _inputHardwareBufferSizeFrames = inputDriver?.hardwareBufferSizeFrames;
+    _pollNotices(outputDriver, inputDriver);
     _engine.configureInputs(inputDriver?.numChannels ?? 0);
     _runPlaybackLoop(
       session,
@@ -313,6 +356,7 @@ class SyncAudioHost({
           outputDriver.write(_engine.outputs);
         }
         pacer.onBlockProcessed();
+        _pollNotices(outputDriver, inputDriver);
       }
     } catch (e, st) {
       // Mid-loop failures cannot be thrown back from startPlayback() (it has
@@ -327,6 +371,8 @@ class SyncAudioHost({
       }
       if (session == _playbackSession) {
         _isPlaying = false;
+        _outputHardwareBufferSizeFrames = null;
+        _inputHardwareBufferSizeFrames = null;
         _engine.configureInputs(0);
       }
       if (outputDriver != null) {
@@ -354,6 +400,8 @@ class SyncAudioHost({
   Future<void> stopPlayback() async {
     if (!_isPlaying) return;
     _isPlaying = false;
+    _outputHardwareBufferSizeFrames = null;
+    _inputHardwareBufferSizeFrames = null;
     ++_playbackSession;
     _activePacer?.stop();
     final completer = _playbackCompleter;
@@ -380,6 +428,7 @@ class SyncAudioHost({
     await _telemetry.dispose();
     _events.dispose();
     await _statsController.close();
+    await _noticeController.close();
     await _errorController.close();
   }
 }
