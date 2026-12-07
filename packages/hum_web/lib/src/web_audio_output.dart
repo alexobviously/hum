@@ -82,6 +82,9 @@ class WebAudioOutputDriver({
   WebPlaybackPacer? _pacer;
   Float32List? _scratch;
   int _underruns = 0;
+  int _lastCallbackFrames = 0;
+  int _noticeMask = 0;
+  JSFunction? _deviceChangeListener;
   bool _isClosed = false;
 
   /// Whether the `AudioWorkletNode` is currently active.
@@ -99,6 +102,25 @@ class WebAudioOutputDriver({
 
   /// Total audio-thread underruns reported by the `AudioWorkletProcessor`.
   int get underruns => _underruns;
+
+  /// Web Audio `AudioWorklet` render quantum size (128 frames) when open, or
+  /// `null` when closed.
+  @override
+  int? get hardwareBufferSizeFrames => isOpen ? 128 : null;
+
+  /// Frame count observed in the most recent worklet `consumed` report, or `0`
+  /// when closed or before any frames have been drained.
+  int get lastCallbackFrames => isOpen ? _lastCallbackFrames : 0;
+
+  /// Returns and clears any non-fatal [AudioStreamNoticeKind]s observed since
+  /// the last call (such as browser `mediaDevices` `devicechange` events).
+  @override
+  Set<AudioStreamNoticeKind> takeStreamNotices() {
+    final mask = _noticeMask;
+    if (mask == 0) return const {};
+    _noticeMask = 0;
+    return {if ((mask & 1) != 0) .deviceChanged};
+  }
 
   @override
   Future<void> start(ProcessContext context) async {
@@ -181,6 +203,11 @@ class WebAudioOutputDriver({
       _workletNode = node;
       _scratch = Float32List(numChannels * vectorSize);
 
+      // Listen for OS/browser audio device changes on live AudioContexts.
+      if (ctx.isA<web.AudioContext>()) {
+        _attachDeviceChangeListener();
+      }
+
       // Live AudioContexts start suspended until unlocked by a user gesture
       // (OfflineAudioContext is a BaseAudioContext and does not use resume()).
       if (ctx.isA<web.AudioContext>() && ctx.state == 'suspended') {
@@ -197,6 +224,33 @@ class WebAudioOutputDriver({
     }
   }
 
+  void _attachDeviceChangeListener() {
+    try {
+      final mediaDevices = web.window.navigator.mediaDevices;
+      final listener = ((web.Event _) {
+        if (!_isClosed) {
+          _noticeMask |= 1;
+        }
+      }).toJS;
+      mediaDevices.addEventListener('devicechange', listener);
+      _deviceChangeListener = listener;
+    } catch (_) {
+      // `navigator.mediaDevices` is unavailable in insecure contexts.
+    }
+  }
+
+  void _detachDeviceChangeListener() {
+    final listener = _deviceChangeListener;
+    _deviceChangeListener = null;
+    if (listener == null) return;
+    try {
+      web.window.navigator.mediaDevices.removeEventListener(
+        'devicechange',
+        listener,
+      );
+    } catch (_) {}
+  }
+
   // Handles backpressure credit messages posted by the worklet's process()
   // callback after it drains frames from its ring buffer.
   void _handleWorkletMessage(JSAny? raw) {
@@ -209,6 +263,7 @@ class WebAudioOutputDriver({
       final framesVal = msg['frames'];
       if (framesVal != null && framesVal.isA<JSNumber>()) {
         final consumed = (framesVal as JSNumber).toDartInt;
+        _lastCallbackFrames = consumed;
         _pacer?.onFramesConsumed(consumed);
       }
       final underrunsVal = msg['underruns'];
@@ -251,6 +306,7 @@ class WebAudioOutputDriver({
   }
 
   Future<void> _cleanupResources() async {
+    _detachDeviceChangeListener();
     final node = _workletNode;
     final ctx = _context;
     final ownsCtx = _ownsContext;
@@ -258,6 +314,8 @@ class WebAudioOutputDriver({
     _context = null;
     _ownsContext = false;
     _scratch = null;
+    _lastCallbackFrames = 0;
+    _noticeMask = 0;
     _pacer?.stop();
     _pacer = null;
 

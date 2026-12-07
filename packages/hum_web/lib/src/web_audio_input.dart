@@ -97,6 +97,9 @@ class WebAudioInputDriver({
   InputRingBuffer? _ringBuffer;
   WebInputPlaybackPacer? _pacer;
   Float32List? _scratch;
+  int _lastCallbackFrames = 0;
+  int _noticeMask = 0;
+  JSFunction? _deviceChangeListener;
   bool _isClosed = false;
 
   /// Whether the capture `AudioWorkletNode` is currently active.
@@ -119,6 +122,25 @@ class WebAudioInputDriver({
 
   /// Number of read underruns (zero-filled blocks when buffer was short).
   int get underruns => _ringBuffer?.underruns ?? 0;
+
+  /// Web Audio `AudioWorklet` render quantum size (128 frames) when open, or
+  /// `null` when closed.
+  @override
+  int? get hardwareBufferSizeFrames => isOpen ? 128 : null;
+
+  /// Frame count observed in the most recent capture worklet block, or `0`
+  /// when closed or before any frames have been captured.
+  int get lastCallbackFrames => isOpen ? _lastCallbackFrames : 0;
+
+  /// Returns and clears any non-fatal [AudioStreamNoticeKind]s observed since
+  /// the last call (browser `devicechange` or capture track `ended` events).
+  @override
+  Set<AudioStreamNoticeKind> takeStreamNotices() {
+    final mask = _noticeMask;
+    if (mask == 0) return const {};
+    _noticeMask = 0;
+    return {if ((mask & 1) != 0) .deviceChanged};
+  }
 
   @override
   Future<void> start(ProcessContext context) async {
@@ -180,6 +202,13 @@ class WebAudioInputDriver({
             .getUserMedia(constraints)
             .toDart;
         _ownedStream = stream;
+        for (final track in stream.getTracks().toDart) {
+          track.onended = ((web.Event _) {
+            if (!_isClosed) {
+              _noticeMask |= 1;
+            }
+          }).toJS;
+        }
 
         if (!ctx.isA<web.AudioContext>()) {
           throw StateError(
@@ -238,6 +267,10 @@ class WebAudioInputDriver({
       source.connect(node);
       _workletNode = node;
 
+      if (ctx.isA<web.AudioContext>()) {
+        _attachDeviceChangeListener();
+      }
+
       if (ctx.isA<web.AudioContext>() && ctx.state == 'suspended') {
         await (ctx as web.AudioContext).resume().toDart;
       }
@@ -249,6 +282,33 @@ class WebAudioInputDriver({
         web.URL.revokeObjectURL(createdBlobUrl);
       }
     }
+  }
+
+  void _attachDeviceChangeListener() {
+    try {
+      final mediaDevices = web.window.navigator.mediaDevices;
+      final listener = ((web.Event _) {
+        if (!_isClosed) {
+          _noticeMask |= 1;
+        }
+      }).toJS;
+      mediaDevices.addEventListener('devicechange', listener);
+      _deviceChangeListener = listener;
+    } catch (_) {
+      // `navigator.mediaDevices` is unavailable in insecure contexts.
+    }
+  }
+
+  void _detachDeviceChangeListener() {
+    final listener = _deviceChangeListener;
+    _deviceChangeListener = null;
+    if (listener == null) return;
+    try {
+      web.window.navigator.mediaDevices.removeEventListener(
+        'devicechange',
+        listener,
+      );
+    } catch (_) {}
   }
 
   void _handleWorkletMessage(JSAny? raw) {
@@ -269,6 +329,7 @@ class WebAudioInputDriver({
           framesVal.isA<JSNumber>()) {
         final samples = (dataVal as JSFloat32Array).toDart;
         final frames = (framesVal as JSNumber).toDartInt;
+        _lastCallbackFrames = frames;
         ring.pushInterleaved(samples, frames);
         _pacer?.onFramesAvailable();
       }
@@ -305,6 +366,7 @@ class WebAudioInputDriver({
   }
 
   Future<void> _cleanupResources() async {
+    _detachDeviceChangeListener();
     final node = _workletNode;
     final source = _connectedSource;
     final ownsSource = _ownsSourceNode;
@@ -321,6 +383,8 @@ class WebAudioInputDriver({
     _ringBuffer?.clear();
     _ringBuffer = null;
     _scratch = null;
+    _lastCallbackFrames = 0;
+    _noticeMask = 0;
     _pacer?.stop();
     _pacer = null;
 
