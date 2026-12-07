@@ -19,6 +19,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
   hum: ^0.1.0
   hum_cpal: ^0.1.1
   hum_web: ^0.1.0
@@ -35,3 +37,14 @@ flutter:
       android:
         package: xyz.alxbkr.hum_flutter
         pluginClass: HumFlutterPlugin
+      ios:
+        dartPluginClass: HumFlutterPlugin
+      linux:
+        dartPluginClass: HumFlutterPlugin
+      macos:
+        dartPluginClass: HumFlutterPlugin
+      windows:
+        dartPluginClass: HumFlutterPlugin
+      web:
+        pluginClass: HumFlutterWebPlugin
+        fileName: hum_flutter_web.dart

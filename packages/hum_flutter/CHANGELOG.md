@@ -2,6 +2,7 @@
 
 * Added optional `outputHardwareBufferFrames` and `inputHardwareBufferFrames` parameters to `HumAudioSession.open(...)` (forwarded to `CpalAudioOutput` / `CpalAudioInput` on native).
 * Exposed resolved `outputDeviceId`, `inputDeviceId`, `streamNotices`, `outputHardwareBufferSizeFrames`, and `inputHardwareBufferSizeFrames` on `HumAudioSession`.
+* Declared all supported platforms (`android`, `ios`, `linux`, `macos`, `web`, `windows`) in `flutter.plugin.platforms` so `pub.dev` accurately reflects cross-platform support.
 
 ## 0.1.1
 
