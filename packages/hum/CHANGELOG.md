@@ -1,3 +1,6 @@
+## 0.1.6
+* `PitchDetector`: moved `hopSize` and `maxFrequency` from `fixedProps` to `dynamicProps` so they update in-place without rebuilding the processor.
+
 ## 0.1.5
 * PCM24 wav export.
 * Added `streamNotices` (non-fatal notices that happen on the audio thread, e.g. device changed), `outputHardwareBufferSizeFrames`, and `inputHardwareBufferSizeFrames` (number of frames actually requested by hardware) to `AudioHost`. 

@@ -4,7 +4,12 @@ import 'dart:typed_data';
 import 'package:hum/hum.dart';
 
 /// Parameter bag for updating a [PitchDetectorProcessor] in-place.
-typedef PitchDetectorParams = ({double? threshold, double? minRms});
+typedef PitchDetectorParams = ({
+  int? hopSize,
+  double? maxFrequency,
+  double? threshold,
+  double? minRms,
+});
 
 /// Pitch-detection telemetry reading emitted by [PitchDetector].
 class const PitchReading({
@@ -153,18 +158,22 @@ class PitchDetector({
   ];
 
   @override
-  List<Object?> get fixedProps => [
-    windowSize,
-    hopSize,
-    minFrequency,
-    maxFrequency,
-  ];
+  List<Object?> get fixedProps => [windowSize, minFrequency];
+
+  // Note: `a4` is intentionally omitted from both `fixedProps` and
+  // `dynamicProps` — it is only used host-side in `decodeTelemetry()`, and
+  // `TelemetryRegistry.onGraphDiff()` rebinds surviving channels to the new
+  // node instance without rebuilding the processor or sending an engine update.
+  @override
+  List<Object?> get dynamicProps => [hopSize, maxFrequency, threshold, minRms];
 
   @override
-  List<Object?> get dynamicProps => [threshold, minRms];
-
-  @override
-  Object get params => (threshold: threshold, minRms: minRms);
+  Object get params => (
+    hopSize: hopSize,
+    maxFrequency: maxFrequency,
+    threshold: threshold,
+    minRms: minRms,
+  );
 
   @override
   PitchReading decodeTelemetry(Float32List data) =>
@@ -174,12 +183,14 @@ class PitchDetector({
 /// Runtime processor for [PitchDetector].
 class PitchDetectorProcessor({
   final int windowSize = 1024,
-  final int hopSize = 256,
+  int hopSize = 256,
   final double minFrequency = 50.0,
-  final double maxFrequency = 1000.0,
+  double maxFrequency = 1000.0,
   double threshold = 0.15,
   double minRms = 0.005,
 }) implements TelemetryProcessor {
+  int _hopSize = hopSize;
+  double _maxFrequency = maxFrequency;
   double _threshold = threshold;
   double _minRms = minRms;
 
@@ -216,9 +227,22 @@ class PitchDetectorProcessor({
   @override
   int get telemetryLength => 2;
 
+  void _updateMinTau() {
+    if (_allocatedSampleRate <= 0) return;
+    _minTau = math.max(1, (_allocatedSampleRate / _maxFrequency).floor());
+    if (_minTau >= _maxTau) {
+      _minTau = _maxTau - 1;
+    }
+  }
+
   @override
   void update(Object params) {
     if (params case final PitchDetectorParams p) {
+      if (p.hopSize != null && p.hopSize! > 0) _hopSize = p.hopSize!;
+      if (p.maxFrequency != null && p.maxFrequency! > 0.0) {
+        _maxFrequency = p.maxFrequency!;
+        _updateMinTau();
+      }
       if (p.threshold != null) _threshold = p.threshold!;
       if (p.minRms != null) _minRms = p.minRms!;
     }
@@ -228,10 +252,7 @@ class PitchDetectorProcessor({
     if (_allocatedSampleRate == sampleRate) return;
     _allocatedSampleRate = sampleRate;
     _maxTau = math.max(2, (sampleRate / minFrequency).ceil());
-    _minTau = math.max(1, (sampleRate / maxFrequency).floor());
-    if (_minTau >= _maxTau) {
-      _minTau = _maxTau - 1;
-    }
+    _updateMinTau();
     // Allocate one extra lag slot so parabolic interpolation at `_maxTau`
     // always has a valid right neighbor (`_maxTau + 1`).
     _lagLimit = _maxTau + 1;
@@ -273,8 +294,8 @@ class PitchDetectorProcessor({
 
     // Trigger YIN analysis on hop boundaries once the buffer is full.
     _hopCount += vectorSize;
-    if (_hopCount >= hopSize) {
-      _hopCount %= hopSize;
+    if (_hopCount >= _hopSize) {
+      _hopCount %= _hopSize;
       if (_samplesReceived >= ringLen) {
         _analyze(context.sampleRate);
       }
@@ -359,7 +380,7 @@ class PitchDetectorProcessor({
       for (int tau = _minTau; tau <= _maxTau; tau++) {
         if (_cmndf[tau] < minVal) minVal = _cmndf[tau];
       }
-      _reportUnpitched((1.0 - minVal).clamp(0.0, 1.0));
+      _reportUnpitched((1.0 - minVal).fastClamp(0.0, 1.0));
       return;
     }
 
@@ -380,7 +401,7 @@ class PitchDetectorProcessor({
     _detectedFrequency = hz;
     _heldFrequency = hz;
     _gate = 1.0;
-    _clarity = (1.0 - s1).clamp(0.0, 1.0);
+    _clarity = (1.0 - s1).fastClamp(0.0, 1.0);
     _hasNewReading = true;
   }
 
