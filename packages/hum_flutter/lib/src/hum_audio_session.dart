@@ -86,6 +86,10 @@ class HumAudioSession({
   /// Broadcast stream of asynchronous runtime errors during playback.
   Stream<AudioPlaybackError> get playbackErrors => host.playbackErrors;
 
+  /// Opt-in timeline transport controller for play/pause/stop/seek, tempo,
+  /// time signature, and sample-accurate loop ranges.
+  TransportController get transport => host.transport;
+
   /// Broadcast stream of non-fatal backend notices (such as audio route
   /// changes or denied real-time priority) during playback.
   Stream<AudioStreamNotice> get streamNotices => host.streamNotices;

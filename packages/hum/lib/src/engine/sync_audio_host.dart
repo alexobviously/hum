@@ -15,6 +15,10 @@ class SyncAudioHost({
     telemetryInterval: telemetryInterval,
     onTelemetry: _telemetry.dispatch,
     onStats: _handleStats,
+    onTransport: _handleTransportState,
+  );
+  late final _SyncTransportController _transport = _SyncTransportController(
+    this,
   );
   GraphSnapshot _currentSnapshot = .empty;
   int _nextBufferId = 1;
@@ -29,9 +33,20 @@ class SyncAudioHost({
       StreamController<AudioStreamNotice>.broadcast();
   final StreamController<EngineStats> _statsController =
       StreamController<EngineStats>.broadcast();
+  final StreamController<TransportSnapshot> _transportController =
+      StreamController<TransportSnapshot>.broadcast();
   EngineStats? _latestStats;
+  TransportSnapshot _latestTransport = .initial;
   int? _outputHardwareBufferSizeFrames;
   int? _inputHardwareBufferSizeFrames;
+
+  void _handleTransportState(TransportSnapshot snapshot) {
+    if (_isDisposed) return;
+    _latestTransport = snapshot;
+    if (_transportController.hasListener) {
+      _transportController.add(snapshot);
+    }
+  }
 
   void _pollNotices(
     AudioOutputDriver? outputDriver,
@@ -101,6 +116,9 @@ class SyncAudioHost({
 
   @override
   EngineStats? get latestStats => _latestStats;
+
+  @override
+  TransportController get transport => _transport;
 
   @override
   List<NodeDiagnostic> setGraph({
@@ -428,7 +446,102 @@ class SyncAudioHost({
     await _telemetry.dispose();
     _events.dispose();
     await _statsController.close();
+    await _transportController.close();
     await _noticeController.close();
     await _errorController.close();
   }
+}
+
+final class _SyncTransportController(final SyncAudioHost _host)
+    extends TransportController {
+  @override
+  Stream<TransportSnapshot> get state => _host._transportController.stream;
+
+  @override
+  TransportSnapshot get latestState => _host._latestTransport;
+
+  void _mutate(void Function(TransportEngineState t) action) {
+    if (_host._isDisposed) return;
+    action(_host._engine.transport);
+    _host._engine.emitTransportSnapshot();
+  }
+
+  @override
+  void play() => _mutate((t) => t.play());
+
+  @override
+  void pause() => _mutate((t) => t.pause());
+
+  @override
+  void stop() => _mutate((t) => t.stop());
+
+  @override
+  void seek(int frame) => _mutate((t) => t.seek(frame));
+
+  @override
+  void seekToDuration(Duration position) => _mutate(
+    (t) => t.seekToDuration(position, sampleRate: _host.context.sampleRate),
+  );
+
+  @override
+  void seekToBeat(double beat) =>
+      _mutate((t) => t.seekToBeat(beat, sampleRate: _host.context.sampleRate));
+
+  @override
+  void seekToBar(double bar) =>
+      _mutate((t) => t.seekToBar(bar, sampleRate: _host.context.sampleRate));
+
+  @override
+  void setTempo(Tempo tempo) => _mutate((t) => t.setTempo(tempo));
+
+  @override
+  void setBpm(double bpm) => _mutate((t) => t.setBpm(bpm));
+
+  @override
+  void setTimeSignature(TimeSignature timeSignature) =>
+      _mutate((t) => t.setTimeSignature(timeSignature));
+
+  @override
+  void setLoop({
+    required int startFrame,
+    required int endFrame,
+    bool enabled = true,
+  }) => _mutate(
+    (t) => t.setLoop(
+      startFrame: startFrame,
+      endFrame: endFrame,
+      enabled: enabled,
+    ),
+  );
+
+  @override
+  void setLoopBeats({
+    required double startBeat,
+    required double endBeat,
+    bool enabled = true,
+  }) => _mutate(
+    (t) => t.setLoopBeats(
+      startBeat: startBeat,
+      endBeat: endBeat,
+      sampleRate: _host.context.sampleRate,
+      enabled: enabled,
+    ),
+  );
+
+  @override
+  void setLoopBars({
+    required double startBar,
+    required double endBar,
+    bool enabled = true,
+  }) => _mutate(
+    (t) => t.setLoopBars(
+      startBar: startBar,
+      endBar: endBar,
+      sampleRate: _host.context.sampleRate,
+      enabled: enabled,
+    ),
+  );
+
+  @override
+  void clearLoop() => _mutate((t) => t.clearLoop());
 }

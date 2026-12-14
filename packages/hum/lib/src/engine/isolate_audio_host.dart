@@ -48,6 +48,49 @@ class const _StopPlaybackMessage(final SendPort replyPort)
 class const _DisposeMessage([final SendPort? replyPort])
     extends _HostToEngineMessage;
 
+class const _TransportPlayMessage() extends _HostToEngineMessage;
+
+class const _TransportPauseMessage() extends _HostToEngineMessage;
+
+class const _TransportStopMessage() extends _HostToEngineMessage;
+
+class const _TransportSeekMessage(final int frame) extends _HostToEngineMessage;
+
+class const _TransportSeekToBeatMessage(final double beat)
+    extends _HostToEngineMessage;
+
+class const _TransportSeekToBarMessage(final double bar)
+    extends _HostToEngineMessage;
+
+class const _TransportSetTempoMessage(final Tempo tempo)
+    extends _HostToEngineMessage;
+
+class const _TransportSetBpmMessage(final double bpm)
+    extends _HostToEngineMessage;
+
+class const _TransportSetTimeSignatureMessage(final TimeSignature timeSignature)
+    extends _HostToEngineMessage;
+
+class const _TransportSetLoopMessage({
+  required final int startFrame,
+  required final int endFrame,
+  required final bool enabled,
+}) extends _HostToEngineMessage;
+
+class const _TransportSetLoopBeatsMessage({
+  required final double startBeat,
+  required final double endBeat,
+  required final bool enabled,
+}) extends _HostToEngineMessage;
+
+class const _TransportSetLoopBarsMessage({
+  required final double startBar,
+  required final double endBar,
+  required final bool enabled,
+}) extends _HostToEngineMessage;
+
+class const _TransportClearLoopMessage() extends _HostToEngineMessage;
+
 /// Messages sent from the background audio isolate to [IsolateAudioHost].
 sealed class const _EngineToHostMessage();
 
@@ -73,6 +116,9 @@ class const _TelemetryBatchMessage({
 
 class const _StatsMessage(final EngineStats stats) extends _EngineToHostMessage;
 
+class const _TransportStateMessage(final TransportSnapshot snapshot)
+    extends _EngineToHostMessage;
+
 /// Top-level entrypoint for the background audio worker isolate.
 void _audioWorkerEntry(
   ({
@@ -95,6 +141,9 @@ void _audioWorkerEntry(
     },
     onStats: (stats) {
       args.hostSendPort.send(_StatsMessage(stats));
+    },
+    onTransport: (snapshot) {
+      args.hostSendPort.send(_TransportStateMessage(snapshot));
     },
   );
   final context = args.context;
@@ -378,6 +427,71 @@ void _audioWorkerEntry(
         engine.loadBuffer(id, buffer);
       case _UnloadBufferMessage(:final id):
         engine.unloadBuffer(id);
+      case _TransportPlayMessage():
+        engine.transport.play();
+        engine.emitTransportSnapshot();
+      case _TransportPauseMessage():
+        engine.transport.pause();
+        engine.emitTransportSnapshot();
+      case _TransportStopMessage():
+        engine.transport.stop();
+        engine.emitTransportSnapshot();
+      case _TransportSeekMessage(:final frame):
+        engine.transport.seek(frame);
+        engine.emitTransportSnapshot();
+      case _TransportSeekToBeatMessage(:final beat):
+        engine.transport.seekToBeat(beat, sampleRate: context.sampleRate);
+        engine.emitTransportSnapshot();
+      case _TransportSeekToBarMessage(:final bar):
+        engine.transport.seekToBar(bar, sampleRate: context.sampleRate);
+        engine.emitTransportSnapshot();
+      case _TransportSetTempoMessage(:final tempo):
+        engine.transport.setTempo(tempo);
+        engine.emitTransportSnapshot();
+      case _TransportSetBpmMessage(:final bpm):
+        engine.transport.setBpm(bpm);
+        engine.emitTransportSnapshot();
+      case _TransportSetTimeSignatureMessage(:final timeSignature):
+        engine.transport.setTimeSignature(timeSignature);
+        engine.emitTransportSnapshot();
+      case _TransportSetLoopMessage(
+        :final startFrame,
+        :final endFrame,
+        :final enabled,
+      ):
+        engine.transport.setLoop(
+          startFrame: startFrame,
+          endFrame: endFrame,
+          enabled: enabled,
+        );
+        engine.emitTransportSnapshot();
+      case _TransportSetLoopBeatsMessage(
+        :final startBeat,
+        :final endBeat,
+        :final enabled,
+      ):
+        engine.transport.setLoopBeats(
+          startBeat: startBeat,
+          endBeat: endBeat,
+          sampleRate: context.sampleRate,
+          enabled: enabled,
+        );
+        engine.emitTransportSnapshot();
+      case _TransportSetLoopBarsMessage(
+        :final startBar,
+        :final endBar,
+        :final enabled,
+      ):
+        engine.transport.setLoopBars(
+          startBar: startBar,
+          endBar: endBar,
+          sampleRate: context.sampleRate,
+          enabled: enabled,
+        );
+        engine.emitTransportSnapshot();
+      case _TransportClearLoopMessage():
+        engine.transport.clearLoop();
+        engine.emitTransportSnapshot();
       case _RenderBlocksMessage(:final count, :final replyPort):
         final numChannels = engine.numChannels;
         final totalBlocks = <Float32List>[];
@@ -516,7 +630,12 @@ class IsolateAudioHost._({
       StreamController<AudioStreamNotice>.broadcast();
   final StreamController<EngineStats> _statsController =
       StreamController<EngineStats>.broadcast();
+  final StreamController<TransportSnapshot> _transportController =
+      StreamController<TransportSnapshot>.broadcast();
+  late final _IsolateTransportController _transport =
+      _IsolateTransportController(this);
   EngineStats? _latestStats;
+  TransportSnapshot _latestTransport = .initial;
   int? _outputHardwareBufferSizeFrames;
   int? _inputHardwareBufferSizeFrames;
   final TelemetryRegistry _telemetry = TelemetryRegistry();
@@ -568,6 +687,8 @@ class IsolateAudioHost._({
           host._telemetry.dispatch(meta, data, count);
         case _StatsMessage(:final stats):
           host._handleWorkerStats(stats);
+        case _TransportStateMessage(:final snapshot):
+          host._handleWorkerTransportState(snapshot);
       }
     });
 
@@ -724,6 +845,17 @@ class IsolateAudioHost._({
 
   @override
   EngineStats? get latestStats => _latestStats;
+
+  @override
+  TransportController get transport => _transport;
+
+  void _handleWorkerTransportState(TransportSnapshot snapshot) {
+    if (_isDisposed) return;
+    _latestTransport = snapshot;
+    if (_transportController.hasListener) {
+      _transportController.add(snapshot);
+    }
+  }
 
   void _handleWorkerStats(EngineStats stats) {
     if (_isDisposed) return;
@@ -979,8 +1111,166 @@ class IsolateAudioHost._({
     await _telemetry.dispose();
     _events.dispose();
     await _statsController.close();
+    await _transportController.close();
     await _noticeController.close();
     await _errorController.close();
     _isolate.kill();
+  }
+}
+
+final class _IsolateTransportController(final IsolateAudioHost _host)
+    extends TransportController {
+  @override
+  Stream<TransportSnapshot> get state => _host._transportController.stream;
+
+  @override
+  TransportSnapshot get latestState => _host._latestTransport;
+
+  @override
+  void play() {
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(const _TransportPlayMessage());
+  }
+
+  @override
+  void pause() {
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(const _TransportPauseMessage());
+  }
+
+  @override
+  void stop() {
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(const _TransportStopMessage());
+  }
+
+  @override
+  void seek(int frame) {
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(_TransportSeekMessage(frame));
+  }
+
+  @override
+  void seekToDuration(Duration position) {
+    final frame =
+        ((position.inMicroseconds * _host.context.sampleRate) / 1000000.0)
+            .round();
+    seek(frame);
+  }
+
+  @override
+  void seekToBeat(double beat) {
+    if (!beat.isFinite) {
+      throw ArgumentError.value(beat, 'beat', 'must be finite');
+    }
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(_TransportSeekToBeatMessage(beat));
+  }
+
+  @override
+  void seekToBar(double bar) {
+    if (!bar.isFinite) {
+      throw ArgumentError.value(bar, 'bar', 'must be finite');
+    }
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(_TransportSeekToBarMessage(bar));
+  }
+
+  @override
+  void setTempo(Tempo tempo) {
+    validateTransportTempo(tempo);
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(_TransportSetTempoMessage(tempo));
+  }
+
+  @override
+  void setBpm(double bpm) {
+    validateTransportBpm(bpm);
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(_TransportSetBpmMessage(bpm));
+  }
+
+  @override
+  void setTimeSignature(TimeSignature timeSignature) {
+    validateTransportTimeSignature(timeSignature);
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(
+      _TransportSetTimeSignatureMessage(timeSignature),
+    );
+  }
+
+  @override
+  void setLoop({
+    required int startFrame,
+    required int endFrame,
+    bool enabled = true,
+  }) {
+    if (enabled && endFrame <= startFrame) {
+      throw ArgumentError(
+        'loop endFrame ($endFrame) must be greater than startFrame ($startFrame).',
+      );
+    }
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(
+      _TransportSetLoopMessage(
+        startFrame: startFrame,
+        endFrame: endFrame,
+        enabled: enabled,
+      ),
+    );
+  }
+
+  @override
+  void setLoopBeats({
+    required double startBeat,
+    required double endBeat,
+    bool enabled = true,
+  }) {
+    if (!startBeat.isFinite || !endBeat.isFinite) {
+      throw ArgumentError('loop beats must be finite');
+    }
+    if (enabled && endBeat <= startBeat) {
+      throw ArgumentError(
+        'loop endBeat ($endBeat) must be greater than startBeat ($startBeat).',
+      );
+    }
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(
+      _TransportSetLoopBeatsMessage(
+        startBeat: startBeat,
+        endBeat: endBeat,
+        enabled: enabled,
+      ),
+    );
+  }
+
+  @override
+  void setLoopBars({
+    required double startBar,
+    required double endBar,
+    bool enabled = true,
+  }) {
+    if (!startBar.isFinite || !endBar.isFinite) {
+      throw ArgumentError('loop bars must be finite');
+    }
+    if (enabled && endBar <= startBar) {
+      throw ArgumentError(
+        'loop endBar ($endBar) must be greater than startBar ($startBar).',
+      );
+    }
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(
+      _TransportSetLoopBarsMessage(
+        startBar: startBar,
+        endBar: endBar,
+        enabled: enabled,
+      ),
+    );
+  }
+
+  @override
+  void clearLoop() {
+    if (_host._isDisposed) return;
+    _host._engineSendPort.send(const _TransportClearLoopMessage());
   }
 }

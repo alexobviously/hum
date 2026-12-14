@@ -13,6 +13,9 @@ typedef TelemetryFlushCallback = void Function(
   int count,
 );
 
+/// Callback invoked by [AudioEngine] when a [TransportSnapshot] is published.
+typedef TransportStateCallback = void Function(TransportSnapshot snapshot);
+
 typedef _TelemetryEmitterSlot = ({
   int nodeId,
   TelemetryProcessor processor,
@@ -43,6 +46,7 @@ class AudioEngine({
   final Duration telemetryInterval = const Duration(milliseconds: 20),
   final TelemetryFlushCallback? onTelemetry,
   final EngineStatsCallback? onStats,
+  final TransportStateCallback? onTransport,
 }) {
   final Map<int, AudioProcessor> _processors = {};
   final Map<BufferId, AudioBuffer> _buffers = {};
@@ -60,20 +64,34 @@ class AudioEngine({
       ((context.vectorSize * _statsWatch.frequency) / context.sampleRate)
           .round();
 
+  final TransportEngineState _transport = TransportEngineState();
   List<EngineStep> _steps = [];
   List<Float32List> _inputs = const [];
   List<Float32List> _outputs = [];
   int _topologyEpoch = 0;
-  late ProcessContext _processContext = context;
+  late ProcessContext _processContext = context.withTransport(_transport);
   List<_TelemetryEmitterSlot> _telemetryEmitters = const [];
   Float32List _telemetryData = Float32List(0);
   Int32List _telemetryMeta = Int32List(0);
   int _samplesSinceTelemetry = 0;
   int _samplesSinceStats = 0;
+  int _samplesSinceTransport = 0;
   int _statsTotalTicks = 0;
   int _statsPeakTicks = 0;
   int _statsBlockCount = 0;
   int _statsOverruns = 0;
+
+  /// The engine's live timeline transport state.
+  TransportEngineState get transport => _transport;
+
+  /// Publishes an immediate [TransportSnapshot] to [onTransport], if registered.
+  void emitTransportSnapshot() {
+    final callback = onTransport;
+    if (callback != null) {
+      _samplesSinceTransport = 0;
+      callback(_transport.snapshot());
+    }
+  }
 
   /// The active input buffers of the engine (one [Float32List] per input channel).
   List<Float32List> get inputs => _inputs;
@@ -210,7 +228,7 @@ class AudioEngine({
       ];
 
       _topologyEpoch++;
-      _processContext = context.withEpoch(_topologyEpoch);
+      _processContext = _processContext.withEpoch(_topologyEpoch);
     }
   }
 
@@ -244,9 +262,23 @@ class AudioEngine({
     final statsCallback = onStats;
     final startTicks = statsCallback != null ? _statsWatch.elapsedTicks : 0;
 
+    final transport = _transport;
+    transport.beginBlock(context.vectorSize);
+
     final ctx = _processContext;
     for (int i = 0; i < _steps.length; i++) {
       _steps[i].process(ctx);
+    }
+
+    transport.endBlock();
+
+    final transportCallback = onTransport;
+    if (transportCallback != null && transport.isPlaying) {
+      _samplesSinceTransport += context.vectorSize;
+      if (_samplesSinceTransport >= _telemetryIntervalSamples) {
+        _samplesSinceTransport -= _telemetryIntervalSamples;
+        transportCallback(transport.snapshot());
+      }
     }
 
     if (statsCallback != null) {

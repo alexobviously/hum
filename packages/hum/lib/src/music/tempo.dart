@@ -131,4 +131,16 @@ class const Tempo(
     );
     return (totalSamples / vectorSize).ceil();
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Tempo &&
+      other.bpm == bpm &&
+      other.timeSignature == timeSignature;
+
+  @override
+  int get hashCode => Object.hash(bpm, timeSignature);
+
+  @override
+  String toString() => 'Tempo($bpm, ${timeSignature.$1}/${timeSignature.$2})';
 }

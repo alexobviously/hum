@@ -1,3 +1,5 @@
+import 'transport.dart';
+
 /// Per-block runtime audio configuration passed to [AudioProcessor.process].
 class const ProcessContext._({
   required final int sampleRate,
@@ -14,6 +16,14 @@ class const ProcessContext._({
   /// Callers should not set this manually — it is hidden from the public
   /// constructor and updated automatically by the engine via [withEpoch].
   required final int epoch,
+
+  /// Read-only view of the engine's timeline transport for the current block.
+  ///
+  /// Defaults to [IdleTransportView] for standalone [ProcessContext] instances.
+  /// Inside [AudioEngine], this points to the engine's live
+  /// [TransportEngineState] updated in place before each block with zero
+  /// allocations.
+  final TransportView transport = const IdleTransportView(),
 }) {
   this
     : assert(
@@ -25,10 +35,12 @@ class const ProcessContext._({
   const ProcessContext({
     required int sampleRate,
     required int vectorSize,
+    TransportView transport = const IdleTransportView(),
   }) : this._(
          sampleRate: sampleRate,
          vectorSize: vectorSize,
          epoch: 0,
+         transport: transport,
        );
 
   /// Returns a copy of this context with an updated topology [epoch].
@@ -39,5 +51,14 @@ class const ProcessContext._({
     sampleRate: sampleRate,
     vectorSize: vectorSize,
     epoch: epoch,
+    transport: transport,
+  );
+
+  /// Returns a copy of this context bound to [transport].
+  ProcessContext withTransport(TransportView transport) => ProcessContext._(
+    sampleRate: sampleRate,
+    vectorSize: vectorSize,
+    epoch: epoch,
+    transport: transport,
   );
 }

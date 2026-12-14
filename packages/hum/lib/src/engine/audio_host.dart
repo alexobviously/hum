@@ -158,6 +158,10 @@ abstract class const AudioHost() {
   /// reporting window completes.
   EngineStats? get latestStats;
 
+  /// Opt-in timeline transport controller for play/pause/stop/seek, tempo,
+  /// time signature, and sample-accurate loop ranges.
+  TransportController get transport;
+
   /// Starts continuous real-time audio playback, optionally reading from
   /// [input] and streaming graph outputs to [output].
   ///
