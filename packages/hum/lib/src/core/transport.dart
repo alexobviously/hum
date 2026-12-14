@@ -32,18 +32,26 @@ void validateTransportTempo(Tempo tempo) {
   validateTransportTimeSignature(tempo.timeSignature);
 }
 
+/// 1-based musical bar/beat/tick position (with negative bar numbers during
+/// count-in before bar 1).
+///
+/// `beat` is counted in the active [TimeSignature]'s beat unit (`1..numerator`,
+/// e.g. `1..4` in `4/4`, `1..7` in `7/8`). `tick` is `0..ticksPerBeat - 1`.
+typedef BarBeatTick = ({int bar, int beat, int tick});
+
 /// Immutable, isolate-sendable snapshot of the engine's transport state,
 /// emitted on [TransportController.state] for UI playheads and controllers.
 class const TransportSnapshot({
   final bool isPlaying = false,
   final int frame = 0,
+  final int sampleRate = 44100,
   final Tempo tempo = const Tempo(120.0),
   final bool loopEnabled = false,
   final int loopStartFrame = 0,
   final int loopEndFrame = 0,
   final int discontinuityCount = 0,
 }) {
-  /// Default idle transport state (stopped at frame 0, 120 BPM, 4/4).
+  /// Default idle transport state (stopped at frame 0, 44100 Hz, 120 BPM, 4/4).
   static const initial = TransportSnapshot();
 
   /// Current tempo in quarter-note beats per minute.
@@ -52,21 +60,54 @@ class const TransportSnapshot({
   /// Current musical time signature.
   TimeSignature get timeSignature => tempo.timeSignature;
 
-  /// Musical quarter-note beat position corresponding to [frame] at [sampleRate].
-  double beatAt(int sampleRate) => (frame * tempo.bpm) / (60.0 * sampleRate);
+  /// Continuous 0-indexed quarter-note beat position at [sampleRate].
+  double get beat => (frame * tempo.bpm) / (60.0 * sampleRate);
 
-  /// Musical bar position (0-indexed) corresponding to [frame] at [sampleRate].
-  double barAt(int sampleRate) => frame / (tempo.bar * sampleRate);
+  /// Continuous 0-indexed bar position at [sampleRate].
+  double get bar => frame / (tempo.bar * sampleRate);
 
   /// Wall-clock duration corresponding to [frame] at [sampleRate].
-  Duration durationAt(int sampleRate) =>
+  Duration get position =>
       Duration(microseconds: ((frame * 1000000) / sampleRate).round());
+
+  /// 1-based musical `(bar, beat, tick)` position in the active [timeSignature].
+  ///
+  /// `beat` uses the time signature's beat unit (`1..numerator`, e.g. `1..4`
+  /// in `4/4`, `1..7` in `7/8`). During count-in (`frame < 0`), `bar` is
+  /// negative (`-1`, `-2`, ...) while `beat` still counts forward
+  /// `1..numerator`.
+  BarBeatTick barBeatTick({int ticksPerBeat = 960}) {
+    if (ticksPerBeat <= 0) {
+      throw ArgumentError.value(
+        ticksPerBeat,
+        'ticksPerBeat',
+        'must be positive',
+      );
+    }
+
+    final (int numerator, int denominator) = tempo.timeSignature;
+    final int ticksPerBar = numerator * ticksPerBeat;
+    final double totalMeterBeats =
+        (frame * tempo.bpm * denominator) / (240.0 * sampleRate);
+    final int totalTicks = (totalMeterBeats * ticksPerBeat).floor();
+
+    final int barIndex = totalTicks >= 0
+        ? totalTicks ~/ ticksPerBar
+        : -((-totalTicks + ticksPerBar - 1) ~/ ticksPerBar);
+    final int tickInBar = totalTicks - barIndex * ticksPerBar;
+    final int beatInBar = tickInBar ~/ ticksPerBeat;
+    final int tick = tickInBar - beatInBar * ticksPerBeat;
+    final int displayBar = barIndex >= 0 ? barIndex + 1 : barIndex;
+
+    return (bar: displayBar, beat: beatInBar + 1, tick: tick);
+  }
 
   @override
   bool operator ==(Object other) =>
       other is TransportSnapshot &&
       other.isPlaying == isPlaying &&
       other.frame == frame &&
+      other.sampleRate == sampleRate &&
       other.tempo == tempo &&
       other.loopEnabled == loopEnabled &&
       other.loopStartFrame == loopStartFrame &&
@@ -77,6 +118,7 @@ class const TransportSnapshot({
   int get hashCode => Object.hash(
     isPlaying,
     frame,
+    sampleRate,
     tempo,
     loopEnabled,
     loopStartFrame,
@@ -86,7 +128,8 @@ class const TransportSnapshot({
 
   @override
   String toString() =>
-      'TransportSnapshot(playing=$isPlaying, frame=$frame, tempo=$tempo, '
+      'TransportSnapshot(playing=$isPlaying, frame=$frame, '
+      'sampleRate=$sampleRate, tempo=$tempo, '
       'loop=$loopEnabled[$loopStartFrame..$loopEndFrame))';
 }
 
@@ -161,11 +204,19 @@ abstract interface class TransportView {
 
   /// Exact integer timeline frame at `spanOffset(index)`.
   int spanStartFrame(int index);
+
+  /// Continuous 0-indexed quarter-note beat position at `spanOffset(index)`.
+  double spanStartBeat(int index);
+
+  /// Converts an exact timeline audio [frame] to its continuous 0-indexed
+  /// quarter-note beat position under the active tempo.
+  double beatAtFrame(int frame);
 }
 
 /// Static no-op [TransportView] used by standalone `const ProcessContext(...)`
 /// instances created outside `AudioEngine`.
-class const IdleTransportView() implements TransportView {
+class const IdleTransportView({final int sampleRate = 44100})
+    implements TransportView {
   @override
   bool get isPlaying => false;
 
@@ -204,10 +255,18 @@ class const IdleTransportView() implements TransportView {
 
   @override
   int spanStartFrame(int index) => throw RangeError.index(index, this, 'index');
+
+  @override
+  double spanStartBeat(int index) =>
+      throw RangeError.index(index, this, 'index');
+
+  @override
+  double beatAtFrame(int frame) => (frame * 120.0) / (60.0 * sampleRate);
 }
 
 /// Mutable, zero-allocation [TransportView] owned by `AudioEngine`.
-class TransportEngineState implements TransportView {
+class TransportEngineState({final int sampleRate = 44100})
+    implements TransportView {
   bool _isPlaying = false;
   int _frame = 0;
   int _nextFrame = 0;
@@ -262,6 +321,14 @@ class TransportEngineState implements TransportView {
 
   @override
   int spanStartFrame(int index) => _spanStartFrames[index];
+
+  @override
+  @pragma('vm:prefer-inline')
+  double spanStartBeat(int index) => beatAtFrame(_spanStartFrames[index]);
+
+  @override
+  @pragma('vm:prefer-inline')
+  double beatAtFrame(int frame) => (frame * _tempo.bpm) / (60.0 * sampleRate);
 
   /// Starts rolling the transport from the current [frame].
   void play() {
@@ -484,6 +551,7 @@ class TransportEngineState implements TransportView {
   TransportSnapshot snapshot() => TransportSnapshot(
     isPlaying: _isPlaying,
     frame: _frame,
+    sampleRate: sampleRate,
     tempo: _tempo,
     loopEnabled: _loopEnabled,
     loopStartFrame: _loopStartFrame,

@@ -174,6 +174,74 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('exposes beatAtFrame and spanStartBeat on TransportView', () {
+      // At 120 BPM, 48000 Hz: 1 quarter-note beat = 24000 frames.
+      final state = TransportEngineState(sampleRate: 48000)
+        ..setLoop(startFrame: 24000, endFrame: 48000)
+        ..seek(47968)
+        ..play();
+
+      expect(state.beatAtFrame(0), equals(0.0));
+      expect(state.beatAtFrame(24000), closeTo(1.0, 1e-12));
+      expect(state.beatAtFrame(-12000), closeTo(-0.5, 1e-12));
+
+      // Block [47968..48000) (32 frames) wraps to [24000..24032) (32 frames).
+      state.beginBlock(64);
+      expect(state.spanCount, equals(2));
+      expect(state.spanStartBeat(0), closeTo(47968 / 24000.0, 1e-12));
+      expect(state.spanStartBeat(1), closeTo(1.0, 1e-12));
+      state.endBlock();
+    });
+  });
+
+  group('TransportSnapshot', () {
+    test('computes beat, bar, position, and meter-aware barBeatTick', () {
+      // 4/4 at 120 BPM, 48000 Hz: 1 quarter = 24000 frames, 1 bar = 96000 frames.
+      const start = TransportSnapshot(
+        frame: 0,
+        sampleRate: 48000,
+        tempo: Tempo(120.0),
+      );
+      expect(start.beat, equals(0.0));
+      expect(start.bar, equals(0.0));
+      expect(start.position, equals(Duration.zero));
+      expect(start.barBeatTick(), equals((bar: 1, beat: 1, tick: 0)));
+
+      // 1 bar + 1.5 beats = 132000 frames -> Bar 2, Beat 2, Tick 480.
+      const midBar2 = TransportSnapshot(
+        frame: 132000,
+        sampleRate: 48000,
+        tempo: Tempo(120.0),
+      );
+      expect(midBar2.beat, closeTo(5.5, 1e-12));
+      expect(midBar2.bar, closeTo(1.375, 1e-12));
+      expect(midBar2.position, equals(const Duration(milliseconds: 2750)));
+      expect(midBar2.barBeatTick(), equals((bar: 2, beat: 2, tick: 480)));
+
+      // Negative count-in: 1 beat before bar 1 -> Bar -1, Beat 4, Tick 0.
+      const countIn = TransportSnapshot(
+        frame: -24000,
+        sampleRate: 48000,
+        tempo: Tempo(120.0),
+      );
+      expect(countIn.barBeatTick(), equals((bar: -1, beat: 4, tick: 0)));
+
+      // 7/8 at 120 BPM, 48000 Hz: 1 eighth = 12000 frames, 1 bar = 84000 frames.
+      const seventhEighth = TransportSnapshot(
+        frame: 72000, // 6 eighths into bar 1 -> beat 7/7
+        sampleRate: 48000,
+        tempo: Tempo(120.0, (7, 8)),
+      );
+      expect(seventhEighth.barBeatTick(), equals((bar: 1, beat: 7, tick: 0)));
+
+      const bar2SevenEight = TransportSnapshot(
+        frame: 84000,
+        sampleRate: 48000,
+        tempo: Tempo(120.0, (7, 8)),
+      );
+      expect(bar2SevenEight.barBeatTick(), equals((bar: 2, beat: 1, tick: 0)));
+    });
   });
 
   group('AudioHost.transport (Sync & Isolate)', () {
@@ -286,12 +354,16 @@ void main() {
           ..play();
 
         final snap = await ready.future.timeout(const Duration(seconds: 2));
+        expect(snap.sampleRate, equals(48000));
         expect(snap.tempo, equals(const Tempo(120.0, (3, 4))));
         expect(snap.loopEnabled, isTrue);
         expect(snap.loopStartFrame, equals(0));
         expect(snap.loopEndFrame, equals(144000));
         expect(snap.frame, equals(-72000));
-        expect(snap.barAt(48000), closeTo(-1.0, 1e-9));
+        expect(snap.bar, closeTo(-1.0, 1e-9));
+        expect(snap.beat, closeTo(-3.0, 1e-9));
+        expect(snap.position, equals(const Duration(milliseconds: -1500)));
+        expect(snap.barBeatTick(), equals((bar: -1, beat: 1, tick: 0)));
 
         // Verify seekToDuration and setLoopBeats on SyncAudioHost as well.
         final syncHost = SyncAudioHost(context: context);
@@ -400,45 +472,6 @@ void main() {
       );
       expect(barFrames, equals([0, 84000]));
     });
-  });
-
-  group('Metronome', () {
-    test(
-      'produces silence while stopped and clicks on downbeat and beat',
-      () async {
-        const context = ProcessContext(sampleRate: 48000, vectorSize: 64);
-        final host = SyncAudioHost(context: context);
-        addTearDown(host.dispose);
-
-        final click = Metronome(gain: const .value(0.5));
-        host.setGraph(root: Out.mono(click.outlet));
-
-        // Stopped: completely silent.
-        final silent = (await host.renderBlocks(2)).expand((b) => b);
-        expect(silent.every((s) => s == 0.0), isTrue);
-
-        // Start at frame 0 (downbeat): produces audible click energy.
-        host.transport
-          ..setTempo(const Tempo(120.0))
-          ..seek(0)
-          ..play();
-        final downbeat = (await host.renderBlocks(2)).expand((b) => b);
-        final downbeatPeak = downbeat.fold<double>(
-          0.0,
-          (max, s) => s.abs() > max ? s.abs() : max,
-        );
-        expect(downbeatPeak, greaterThan(0.1));
-
-        // Seek to beat 2 (frame 24000 at 120 BPM, 48 kHz): produces audible click.
-        host.transport.seekToBeat(1.0);
-        final beat2 = (await host.renderBlocks(2)).expand((b) => b);
-        final beat2Peak = beat2.fold<double>(
-          0.0,
-          (max, s) => s.abs() > max ? s.abs() : max,
-        );
-        expect(beat2Peak, greaterThan(0.1));
-      },
-    );
   });
 
   group('Metronome', () {

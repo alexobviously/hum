@@ -180,7 +180,7 @@ void main(List<String> args) async {
   int meterIndex = 0;
   double bpm = 120.0;
   bool loopEnabled = false;
-  TransportSnapshot latest = .initial;
+  TransportSnapshot latest = host.transport.latestState;
 
   host.setGraph(root: _buildGraph(clickGain: 0.35));
   await host.startPlayback(output: output);
@@ -200,14 +200,11 @@ void main(List<String> args) async {
     final buf = StringBuffer()..write('\x1b[H');
     void line(String text) => buf.writeln('$text\x1b[K');
 
-    final bar = latest.barAt(sampleRate);
-    final beat = latest.beatAt(sampleRate);
+    final (:bar, :beat, :tick) = latest.barBeatTick();
     final (numerator, denominator) = latest.timeSignature;
     final quarterBeatsPerBar = numerator * (4.0 / denominator);
-    final barNumber = bar.floor();
-    final quarterBeatInBar = beat - (barNumber * quarterBeatsPerBar);
-    // Display beats in the meter's beat unit (e.g. 1..4 in 4/4, 1..7 in 7/8).
-    final meterBeatInBar = quarterBeatInBar * (denominator / 4.0);
+    final barFloor = latest.bar.floor();
+    final quarterBeatInBar = latest.beat - (barFloor * quarterBeatsPerBar);
     final stepsPerBar = (quarterBeatsPerBar * 4.0).round();
     final stepInBar = (quarterBeatInBar * 4.0).floor().clamp(
       0,
@@ -223,8 +220,7 @@ void main(List<String> args) async {
     line('${'Status'.padRight(16)}$status');
     line(
       '${'Position'.padRight(16)}'
-      'Bar ${barNumber >= 0 ? barNumber + 1 : barNumber}  '
-      'Beat ${(meterBeatInBar + 1).toStringAsFixed(2)}/$numerator  '
+      'Bar $bar  Beat $beat.${tick.toString().padLeft(3, '0')}/$numerator  '
       '(frame ${latest.frame})',
     );
     line(

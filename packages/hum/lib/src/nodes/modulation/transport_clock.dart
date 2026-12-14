@@ -139,12 +139,9 @@ class TransportClockProcessor({double? pulsesPerBeat})
 
     playingOut.fillRange(0, size, 1.0);
 
-    final double invSixtySr = 1.0 / (60.0 * context.sampleRate);
     final (int num, int den) = t.timeSignature;
     final double effectivePulsesPerBeat = _pulsesPerBeat ?? (den / 4.0);
-    final double pulseRate = bpm * effectivePulsesPerBeat * invSixtySr;
     final double beatsPerBar = num * (4.0 / den);
-    final double barRate = (bpm / beatsPerBar) * invSixtySr;
 
     final int spanCount = t.spanCount;
     // Detect start/seek discontinuity at the start of the block (mid-block
@@ -169,12 +166,14 @@ class TransportClockProcessor({double? pulsesPerBeat})
 
       for (int i = 0; i < length; i++) {
         final int frame = startFrame + i;
-        final int pulseIdx = (frame * pulseRate).floor();
-        final int barIdx = (frame * barRate).floor();
+        final double beat = t.beatAtFrame(frame);
+        final int pulseIdx = (beat * effectivePulsesPerBeat).floor();
+        final int barIdx = (beat / beatsPerBar).floor();
 
         if (!_hasPrevious) {
-          final int prevPulse = ((frame - 1) * pulseRate).floor();
-          final int prevBar = ((frame - 1) * barRate).floor();
+          final double prevBeat = t.beatAtFrame(frame - 1);
+          final int prevPulse = (prevBeat * effectivePulsesPerBeat).floor();
+          final int prevBar = (prevBeat / beatsPerBar).floor();
           if (pulseIdx != prevPulse) {
             trigOut[offset + i] = 1.0;
           }

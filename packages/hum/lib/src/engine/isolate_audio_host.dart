@@ -635,7 +635,9 @@ class IsolateAudioHost._({
   late final _IsolateTransportController _transport =
       _IsolateTransportController(this);
   EngineStats? _latestStats;
-  TransportSnapshot _latestTransport = .initial;
+  TransportSnapshot _latestTransport = TransportSnapshot(
+    sampleRate: context.sampleRate,
+  );
   int? _outputHardwareBufferSizeFrames;
   int? _inputHardwareBufferSizeFrames;
   final TelemetryRegistry _telemetry = TelemetryRegistry();

@@ -64,7 +64,9 @@ class AudioEngine({
       ((context.vectorSize * _statsWatch.frequency) / context.sampleRate)
           .round();
 
-  final TransportEngineState _transport = TransportEngineState();
+  final TransportEngineState _transport = TransportEngineState(
+    sampleRate: context.sampleRate,
+  );
   List<EngineStep> _steps = [];
   List<Float32List> _inputs = const [];
   List<Float32List> _outputs = [];

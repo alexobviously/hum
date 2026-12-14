@@ -36,7 +36,9 @@ class SyncAudioHost({
   final StreamController<TransportSnapshot> _transportController =
       StreamController<TransportSnapshot>.broadcast();
   EngineStats? _latestStats;
-  TransportSnapshot _latestTransport = .initial;
+  TransportSnapshot _latestTransport = TransportSnapshot(
+    sampleRate: context.sampleRate,
+  );
   int? _outputHardwareBufferSizeFrames;
   int? _inputHardwareBufferSizeFrames;
 
