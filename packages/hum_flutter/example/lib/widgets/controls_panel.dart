@@ -8,6 +8,7 @@ class const ControlsPanel({
   super.key,
   required final HumAudioController audio,
   required final SequencerState state,
+  required final TelemetryChannel<MeterReading>? meterChannel,
   required final VoidCallback onTogglePlay,
   required final VoidCallback onRandomizeSettings,
   required final VoidCallback onChanged,
@@ -62,6 +63,18 @@ class const ControlsPanel({
               color: audio.lastError != null
                   ? scheme.error
                   : scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 14,
+            child: MeterWidget(
+              channel: meterChannel,
+              orientation: .horizontal,
+              style: MeterStyle(
+                backgroundColour: scheme.surfaceContainerHighest,
+                peakHoldColour: scheme.onSurface,
+              ),
             ),
           ),
           const Divider(height: 24),

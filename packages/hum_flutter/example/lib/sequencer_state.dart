@@ -75,6 +75,10 @@ class SequencerState {
   /// live playhead [TelemetryChannel] on the host.
   StepSequencer? freqSequencer;
 
+  /// Most recently constructed master output [Meter], used to drive the live
+  /// stereo [MeterWidget].
+  Meter? masterMeter;
+
   List<Note> get notes =>
       scalePattern.at(.parse(rootKey)).take(numNotes).toList();
 
@@ -216,13 +220,18 @@ class SequencerState {
       value: const .value(0.5),
     );
 
+    final meter = masterMeter = Meter.stereo(
+      left: master.outlets[0],
+      right: master.outlets[1],
+    );
+
     final outCh = session.outputChannels;
     final channels = outCh <= 1
-        ? [master.outlets[0]]
+        ? [meter.left]
         : [
-            master.outlets[0],
-            master.outlets[1],
-            for (int c = 2; c < outCh; c++) master.outlets[0],
+            meter.left,
+            meter.right,
+            for (int c = 2; c < outCh; c++) meter.left,
           ];
     return Out(channels: channels);
   }

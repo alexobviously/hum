@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:hum_flutter/hum_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -37,12 +35,9 @@ class const SequencerPage({super.key}) extends StatefulWidget {
 class _SequencerPageState extends State<SequencerPage> {
   final _audio = HumAudioController();
   final _state = SequencerState();
-  StreamSubscription<int>? _playheadSub;
-  int? _activeStep;
 
   @override
   void dispose() {
-    unawaited(_playheadSub?.cancel());
     _audio.dispose();
     super.dispose();
   }
@@ -56,23 +51,11 @@ class _SequencerPageState extends State<SequencerPage> {
 
   Future<void> _togglePlay() async {
     if (_audio.isPlaying || _audio.isStarting) {
-      await _playheadSub?.cancel();
-      _playheadSub = null;
-      if (mounted) setState(() => _activeStep = null);
       await _audio.stop();
       return;
     }
     try {
       await _audio.start(buildGraph: _state.buildGraph);
-      final seq = _state.freqSequencer;
-      if (seq != null) {
-        await _playheadSub?.cancel();
-        _playheadSub = _audio.telemetryOf(seq)?.stream.listen((step) {
-          if (mounted && _activeStep != step) {
-            setState(() => _activeStep = step);
-          }
-        });
-      }
     } catch (_) {
       // Error is already stored on `_audio.lastError`.
     }
@@ -84,10 +67,19 @@ class _SequencerPageState extends State<SequencerPage> {
       listenable: _audio,
       builder: (context, _) {
         final wide = MediaQuery.sizeOf(context).width >= 780;
+        final seq = _state.freqSequencer;
+        final meter = _state.masterMeter;
+        final playheadChannel = _audio.isPlaying && seq != null
+            ? _audio.telemetryOf(seq)
+            : null;
+        final meterChannel = _audio.isPlaying && meter != null
+            ? _audio.telemetryOf(meter)
+            : null;
 
         final controls = ControlsPanel(
           audio: _audio,
           state: _state,
+          meterChannel: meterChannel,
           onTogglePlay: _togglePlay,
           onRandomizeSettings: () {
             _state.randomizeSettings();
@@ -96,21 +88,25 @@ class _SequencerPageState extends State<SequencerPage> {
           onChanged: _syncGraph,
         );
 
-        final grid = SequencerGrid(
-          state: _state,
-          activeStep: _audio.isPlaying ? _activeStep : null,
-          onToggleCell: (step, noteIdx) {
-            _state.toggleCell(step, noteIdx);
-            _syncGraph();
-          },
-          onRandomize: () {
-            _state.randomizeSequence();
-            _syncGraph();
-          },
-          onClear: () {
-            _state.clearSequence();
-            _syncGraph();
-          },
+        final grid = TelemetryBuilder<int>(
+          channel: playheadChannel,
+          buildWhen: (prev, next) => prev != next,
+          builder: (_, activeStep, _) => SequencerGrid(
+            state: _state,
+            activeStep: _audio.isPlaying ? activeStep : null,
+            onToggleCell: (step, noteIdx) {
+              _state.toggleCell(step, noteIdx);
+              _syncGraph();
+            },
+            onRandomize: () {
+              _state.randomizeSequence();
+              _syncGraph();
+            },
+            onClear: () {
+              _state.clearSequence();
+              _syncGraph();
+            },
+          ),
         );
 
         return Scaffold(
