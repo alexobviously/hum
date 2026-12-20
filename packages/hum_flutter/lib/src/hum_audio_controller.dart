@@ -47,6 +47,9 @@ class HumAudioController({
   /// The currently active [HumAudioSession], if started.
   HumAudioSession? get session => _session;
 
+  /// The active session's timeline [TransportController], if started.
+  TransportController? get transport => _session?.transport;
+
   /// Whether a session is currently starting.
   bool get isStarting => _isStarting;
 

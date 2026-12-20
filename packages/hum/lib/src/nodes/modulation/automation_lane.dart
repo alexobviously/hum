@@ -180,12 +180,18 @@ class const AutomationLaneParams({
 /// final filter = SvfFilter(input: osc.outlet, cutoff: .signal(cutoff.outlet));
 /// ```
 class AutomationLane({
-  final List<AutomationPoint> points = const [],
+  List<AutomationPoint> points = const [],
   final double defaultValue = 0.0,
   final double? loopStartBeat,
   final double? loopEndBeat,
   final Outlet? position,
 }) extends AudioNode<AutomationLaneProcessor> {
+  /// Immutable snapshot of the breakpoints captured at node construction so
+  /// mutating a caller-owned list cannot break `diffGraph` equality checks.
+  final List<AutomationPoint> points = List<AutomationPoint>.unmodifiable(
+    points,
+  );
+
   /// Shorthand for an [AutomationLane] looping over `[0.0, loopBeats)`.
   factory looping({
     required List<AutomationPoint> points,

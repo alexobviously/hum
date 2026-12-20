@@ -18,6 +18,24 @@ class const ControlsPanel({
     onChanged();
   }
 
+  Widget _autoSlider(AutomatableParam param) {
+    final bool automated = state.isAutomated(param);
+    final double val = state.valueOf(param);
+    return _ParamSlider(
+      label: param.label,
+      valueText: automated ? 'Auto' : param.formatValue(val),
+      value: val,
+      min: param.min,
+      max: param.max,
+      isAutomated: automated,
+      isAutomationSelected: state.selectedAutomation == param,
+      onAutomationTap: () => _update(() => state.openOrEnableAutomation(param)),
+      onChanged: automated
+          ? null
+          : (v) => _update(() => state.setValueOf(param, v)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -133,104 +151,20 @@ class const ControlsPanel({
             onChanged: (v) => _update(() => state.bpm = v),
           ),
           const _SectionHeader('Envelope'),
-          _ParamSlider(
-            label: 'Attack',
-            valueText: '${(state.attack * 1000).round()} ms',
-            value: state.attack,
-            min: 0.002,
-            max: 0.4,
-            onChanged: (v) => _update(() => state.attack = v),
-          ),
-          _ParamSlider(
-            label: 'Decay',
-            valueText: '${(state.decay * 1000).round()} ms',
-            value: state.decay,
-            min: 0.02,
-            max: 0.6,
-            onChanged: (v) => _update(() => state.decay = v),
-          ),
-          _ParamSlider(
-            label: 'Sustain',
-            valueText: '${(state.sustain * 100).round()}%',
-            value: state.sustain,
-            min: 0.0,
-            max: 1.0,
-            onChanged: (v) => _update(() => state.sustain = v),
-          ),
-          _ParamSlider(
-            label: 'Release',
-            valueText: '${(state.release * 1000).round()} ms',
-            value: state.release,
-            min: 0.01,
-            max: 0.6,
-            onChanged: (v) => _update(() => state.release = v),
-          ),
+          _autoSlider(.attack),
+          _autoSlider(.decay),
+          _autoSlider(.sustain),
+          _autoSlider(.release),
           const _SectionHeader('Oscillator Mix'),
-          _ParamSlider(
-            label: 'Sine',
-            valueText: '${(state.sineLevel * 100).round()}%',
-            value: state.sineLevel,
-            min: 0,
-            max: 1,
-            onChanged: (v) => _update(() => state.sineLevel = v),
-          ),
-          _ParamSlider(
-            label: 'Square',
-            valueText: '${(state.squareLevel * 100).round()}%',
-            value: state.squareLevel,
-            min: 0,
-            max: 1,
-            onChanged: (v) => _update(() => state.squareLevel = v),
-          ),
-          _ParamSlider(
-            label: 'Saw',
-            valueText: '${(state.sawLevel * 100).round()}%',
-            value: state.sawLevel,
-            min: 0,
-            max: 1,
-            onChanged: (v) => _update(() => state.sawLevel = v),
-          ),
+          _autoSlider(.sineLevel),
+          _autoSlider(.squareLevel),
+          _autoSlider(.sawLevel),
           const _SectionHeader('Filter & FX'),
-          _ParamSlider(
-            label: 'Cutoff',
-            valueText: '${state.cutoff.round()} Hz',
-            value: state.cutoff,
-            min: 150,
-            max: 12000,
-            onChanged: (v) => _update(() => state.cutoff = v),
-          ),
-          _ParamSlider(
-            label: 'Resonance',
-            valueText: state.resonance.toStringAsFixed(1),
-            value: state.resonance,
-            min: 0.5,
-            max: 6.0,
-            onChanged: (v) => _update(() => state.resonance = v),
-          ),
-          _ParamSlider(
-            label: 'Delay Mix',
-            valueText: '${(state.delayMix * 100).round()}%',
-            value: state.delayMix,
-            min: 0,
-            max: 0.7,
-            onChanged: (v) => _update(() => state.delayMix = v),
-          ),
-          _ParamSlider(
-            label: 'Delay Feedback',
-            valueText: '${(state.delayFeedback * 100).round()}%',
-            value: state.delayFeedback,
-            min: 0,
-            max: 0.85,
-            onChanged: (v) => _update(() => state.delayFeedback = v),
-          ),
-          _ParamSlider(
-            label: 'Reverb Mix',
-            valueText: '${(state.reverbMix * 100).round()}%',
-            value: state.reverbMix,
-            min: 0,
-            max: 0.8,
-            onChanged: (v) => _update(() => state.reverbMix = v),
-          ),
+          _autoSlider(.cutoff),
+          _autoSlider(.resonance),
+          _autoSlider(.delayMix),
+          _autoSlider(.delayFeedback),
+          _autoSlider(.reverbMix),
           Row(
             mainAxisAlignment: .spaceBetween,
             children: [
@@ -245,31 +179,9 @@ class const ControlsPanel({
             ],
           ),
           if (state.bitcrushEnabled) ...[
-            _ParamSlider(
-              label: 'Bit Depth',
-              valueText: '${state.bitDepth.round()} bit',
-              value: state.bitDepth,
-              min: 2,
-              max: 16,
-              onChanged: (v) =>
-                  _update(() => state.bitDepth = v.roundToDouble()),
-            ),
-            _ParamSlider(
-              label: 'Downsample',
-              valueText: '${state.downsample.toStringAsFixed(1)}x',
-              value: state.downsample,
-              min: 1,
-              max: 16,
-              onChanged: (v) => _update(() => state.downsample = v),
-            ),
-            _ParamSlider(
-              label: 'Crush Mix',
-              valueText: '${(state.bitcrushMix * 100).round()}%',
-              value: state.bitcrushMix,
-              min: 0,
-              max: 1,
-              onChanged: (v) => _update(() => state.bitcrushMix = v),
-            ),
+            _autoSlider(.bitDepth),
+            _autoSlider(.downsample),
+            _autoSlider(.bitcrushMix),
           ],
         ],
       ),
@@ -299,24 +211,65 @@ class const _ParamSlider({
   required final double value,
   required final double min,
   required final double max,
-  required final ValueChanged<double> onChanged,
+  required final ValueChanged<double>? onChanged,
+  final bool isAutomated = false,
+  final bool isAutomationSelected = false,
+  final VoidCallback? onAutomationTap,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: .start,
       children: [
         Row(
-          mainAxisAlignment: .spaceBetween,
           children: [
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            Expanded(
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: isAutomated ? scheme.primary : null,
+                  fontWeight: isAutomated ? .w600 : null,
+                ),
+              ),
+            ),
             Text(
               valueText,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: isAutomated ? scheme.primary : scheme.onSurfaceVariant,
               ),
             ),
+            if (onAutomationTap != null) ...[
+              const SizedBox(width: 4),
+              InkWell(
+                onTap: onAutomationTap,
+                borderRadius: .circular(6),
+                child: Tooltip(
+                  message: isAutomated
+                      ? 'Edit $label automation'
+                      : 'Automate $label',
+                  child: Container(
+                    padding: const .all(3),
+                    decoration: BoxDecoration(
+                      color: isAutomationSelected
+                          ? scheme.primaryContainer
+                          : (isAutomated
+                                ? scheme.primaryContainer.withValues(alpha: 0.5)
+                                : null),
+                      borderRadius: .circular(6),
+                    ),
+                    child: Icon(
+                      isAutomated ? Icons.lock_outline : Icons.show_chart,
+                      size: 14,
+                      color: isAutomated
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant.withValues(alpha: 0.65),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
         SliderTheme(

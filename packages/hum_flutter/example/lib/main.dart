@@ -1,7 +1,9 @@
+import 'package:hum/hum.dart';
 import 'package:hum_flutter/hum_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'sequencer_state.dart';
+import 'widgets/automation_editor.dart';
 import 'widgets/controls_panel.dart';
 import 'widgets/sequencer_grid.dart';
 
@@ -18,7 +20,7 @@ class const HumSequencerApp({super.key}) extends StatelessWidget {
       theme: ThemeData(
         colorScheme: .fromSeed(
           seedColor: const Color(0xffabe188),
-          brightness: .light,
+          brightness: MediaQuery.of(context).platformBrightness,
         ),
         useMaterial3: true,
       ),
@@ -42,10 +44,19 @@ class _SequencerPageState extends State<SequencerPage> {
     super.dispose();
   }
 
+  void _syncTransport() {
+    final TransportController? transport = _audio.transport;
+    if (transport == null) return;
+    transport
+      ..setTempo(Tempo(_state.bpm))
+      ..setLoopBeats(startBeat: 0.0, endBeat: SequencerState.loopBeats);
+  }
+
   void _syncGraph() {
     setState(() {});
     final session = _audio.session;
     if (session == null) return;
+    _syncTransport();
     _audio.setGraph(root: _state.buildGraph(session));
   }
 
@@ -56,6 +67,8 @@ class _SequencerPageState extends State<SequencerPage> {
     }
     try {
       await _audio.start(buildGraph: _state.buildGraph);
+      _syncTransport();
+      _audio.transport?.play();
     } catch (_) {
       // Error is already stored on `_audio.lastError`.
     }
@@ -109,6 +122,28 @@ class _SequencerPageState extends State<SequencerPage> {
           ),
         );
 
+        final automationEditor = _state.automations.isNotEmpty
+            ? AutomationEditor(
+                state: _state,
+                transport: _audio.transport,
+                onChanged: _syncGraph,
+              )
+            : null;
+
+        final mainWorkspace = SingleChildScrollView(
+          child: Column(
+            mainAxisSize: .min,
+            children: [
+              Center(child: grid),
+              if (automationEditor != null)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: automationEditor,
+                ),
+            ],
+          ),
+        );
+
         return Scaffold(
           backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
           body: SafeArea(
@@ -116,12 +151,17 @@ class _SequencerPageState extends State<SequencerPage> {
                 ? Row(
                     children: [
                       SizedBox(width: 300, child: controls),
-                      Expanded(child: Center(child: grid)),
+                      Expanded(child: Center(child: mainWorkspace)),
                     ],
                   )
                 : ListView(
                     padding: const .all(16),
-                    children: [grid, const SizedBox(height: 20), controls],
+                    children: [
+                      grid,
+                      ?automationEditor,
+                      const SizedBox(height: 12),
+                      controls,
+                    ],
                   ),
           ),
         );

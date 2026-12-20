@@ -287,6 +287,21 @@ void main() {
         host.setGraph(root: build(20.0));
         expect((await host.renderBlocks(1)).single[0], closeTo(10.0, 1e-4));
 
+        // Mutating a caller-owned list in place still triggers diffGraph update.
+        final mutablePoints = <AutomationPoint>[
+          const .pt(0.0, 0.0),
+          const .pt(1.0, 4.0),
+        ];
+        host.setGraph(
+          root: Out.mono(AutomationLane(points: mutablePoints).outlet),
+        );
+        expect((await host.renderBlocks(1)).single[0], closeTo(2.0, 1e-4));
+        mutablePoints[1] = const .pt(1.0, 12.0);
+        host.setGraph(
+          root: Out.mono(AutomationLane(points: mutablePoints).outlet),
+        );
+        expect((await host.renderBlocks(1)).single[0], closeTo(6.0, 1e-4));
+
         // Validation catches invalid loopEndBeat and out-of-range tension.
         final invalid = AutomationLane(
           loopStartBeat: 4.0,
