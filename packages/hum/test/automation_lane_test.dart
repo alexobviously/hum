@@ -296,5 +296,41 @@ void main() {
         expect(validateGraph([invalid]), isNotEmpty);
       },
     );
+
+    test(
+      'sampleAt and sampleRange match audio processor output exactly',
+      () async {
+        final host = SyncAudioHost(context: context);
+        addTearDown(host.dispose);
+
+        final lane = AutomationLane(
+          points: const [
+            .pt(0.0, 0.0, curve: .easeIn),
+            .pt(1.0, 1.0, curve: .smoothstep),
+            .pt(2.0, 0.25, tension: 0.5),
+            .pt(3.0, 0.75, curve: .hold),
+            .pt(4.0, 0.0),
+          ],
+          loopStartBeat: 0.0,
+          loopEndBeat: 4.0,
+        );
+        host.setGraph(root: Out.mono(lane.outlet));
+
+        final range = lane.sampleRange(
+          startBeat: 0.0,
+          endBeat: 5.0,
+          count: 11,
+        );
+        expect(range.length, equals(11));
+
+        for (int i = 0; i < range.length; i++) {
+          final double beat = i * 0.5;
+          host.transport.seekToBeat(beat);
+          final double audioVal = (await host.renderBlocks(1)).single[0];
+          expect(lane.sampleAt(beat), closeTo(audioVal, 1e-5));
+          expect(range[i], closeTo(audioVal, 1e-5));
+        }
+      },
+    );
   });
 }

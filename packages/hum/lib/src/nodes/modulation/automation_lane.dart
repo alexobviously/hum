@@ -67,7 +67,9 @@ class const AutomationPoint({
 /// Pre-sorted, precomputed parameter update payload for [AutomationLane].
 ///
 /// Built on the main isolate so `AutomationLaneProcessor.update` on the audio
-/// thread performs zero sorting, clamping, or allocations.
+/// thread performs zero sorting, clamping, or allocations. Also exposes
+/// [sampleAt] and [sampleRange] so UI widgets (such as Flutter `CustomPainter`s)
+/// can render the exact same curve evaluated by the audio thread.
 class const AutomationLaneParams({
   required final Float64List beats,
   required final Float64List values,
@@ -77,7 +79,78 @@ class const AutomationLaneParams({
   required final bool hasLoop,
   required final double loopStart,
   required final double loopLen,
-});
+}) {
+  /// Evaluates the curve at [rawBeat] (quarter-note beats), applying local
+  /// looping if configured.
+  double sampleAt(double rawBeat) {
+    final int count = beats.length;
+    if (count == 0) return defaultValue;
+
+    double beat = rawBeat;
+    if (hasLoop && beat >= loopStart) {
+      final double rel = beat - loopStart;
+      beat = loopStart + (rel - (rel / loopLen).toInt() * loopLen);
+    }
+
+    if (beat < beats[0]) return values[0];
+    final int last = count - 1;
+    if (beat >= beats[last]) return values[last];
+
+    int lo = 0;
+    int hi = last;
+    while (lo < hi) {
+      final int mid = (lo + hi + 1) >> 1;
+      if (beats[mid] <= beat) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+
+    final int curve = curves[lo];
+    if (curve == 0) return values[lo];
+
+    final double b0 = beats[lo];
+    final double span = beats[lo + 1] - b0;
+    if (span <= 0.0) return values[lo];
+
+    final double t = ((beat - b0) / span).fastClamp(0.0, 1.0);
+    final double v0 = values[lo];
+    final double dv = values[lo + 1] - v0;
+
+    if (curve == 1) {
+      final double b = bendB[lo];
+      return b == 1.0 ? v0 + dv * t : v0 + dv * (t / (t + (1.0 - t) * b));
+    }
+    if (curve == 2) return v0 + dv * (t * t * (3.0 - 2.0 * t));
+    if (curve == 3) return v0 + dv * (t * t);
+    final double inv = 1.0 - t;
+    return v0 + dv * (1.0 - inv * inv);
+  }
+
+  /// Samples [count] evenly spaced values across `[startBeat, endBeat]`
+  /// (inclusive when `count > 1`) into a new [Float32List].
+  Float32List sampleRange({
+    required double startBeat,
+    required double endBeat,
+    required int count,
+  }) {
+    if (count < 0) {
+      throw ArgumentError.value(count, 'count', 'must be non-negative');
+    }
+    final Float32List out = Float32List(count);
+    if (count == 0) return out;
+    if (count == 1) {
+      out[0] = sampleAt(startBeat);
+      return out;
+    }
+    final double step = (endBeat - startBeat) / (count - 1);
+    for (int i = 0; i < count; i++) {
+      out[i] = sampleAt(startBeat + i * step);
+    }
+    return out;
+  }
+}
 
 /// A sample-accurate breakpoint automation curve node outputting a single
 /// audio-rate [Outlet] suitable for any `ControlParam<double>.signal(...)`.
@@ -137,6 +210,25 @@ class AutomationLane({
 
   /// Audio-rate evaluated automation signal.
   Outlet get outlet => outlets[0];
+
+  /// Evaluates this lane's curve at [beat] (quarter-note beats).
+  ///
+  /// For sampling many points (e.g. inside a Flutter `CustomPainter`), prefer
+  /// [sampleRange] or caching `final p = lane.params` and calling `p.sampleAt`.
+  double sampleAt(double beat) => params.sampleAt(beat);
+
+  /// Samples [count] evenly spaced values across `[startBeat, endBeat]`
+  /// (inclusive when `count > 1`) using the exact curve evaluated on the audio
+  /// thread.
+  Float32List sampleRange({
+    required double startBeat,
+    required double endBeat,
+    required int count,
+  }) => params.sampleRange(
+    startBeat: startBeat,
+    endBeat: endBeat,
+    count: count,
+  );
 
   @override
   AutomationLaneProcessor createProcessor() => AutomationLaneProcessor(
