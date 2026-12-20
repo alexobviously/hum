@@ -1,3 +1,8 @@
+## 0.1.3
+
+* Added `TelemetryBuilder`, `TelemetryCanvas`, and `MeterWidget` (`MeterStyle`, `MeterPainter`) for zero-rebuild Flutter audio telemetry and level metering.
+* Exposed `transport` on `HumAudioSession` and `HumAudioController`.
+
 ## 0.1.2
 
 * Added optional `outputHardwareBufferFrames` and `inputHardwareBufferFrames` parameters to `HumAudioSession.open(...)` (forwarded to `CpalAudioOutput` / `CpalAudioInput` on native).

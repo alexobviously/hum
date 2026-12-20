@@ -1,7 +1,10 @@
 ## 0.1.6
+* `Transport`: engine timeline system, including all the sorts of stuff you would expect to find in a DAW timeline or similar.
 * `PitchDetector`: moved `hopSize` and `maxFrequency` from `fixedProps` to `dynamicProps` so they update in-place without rebuilding the processor.
 * `VoiceBank`: polyphonic subgraph synth, supports MIDI and graph trigger input.
 * `AutomationLane`: easy way to specify patterns for parameter changes (like you'd find in a DAW).
+* `MeterBallistics`: helpers for rendering level meter animated UIs (see `hum_flutter` 0.1.3).
+* `Tempo` / `NoteValue`: added `beats`, `dottedBeats`, `tripletBeats`, `beatsPerBar`, and `beatsFor(...)` helpers.
 
 ## 0.1.5
 * PCM24 wav export.
