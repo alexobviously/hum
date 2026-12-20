@@ -63,6 +63,7 @@ export 'src/nodes/io/midi_receiver.dart';
 export 'src/nodes/io/out.dart';
 export 'src/nodes/io/wav_sink.dart';
 export 'src/nodes/modulation/adsr.dart';
+export 'src/nodes/modulation/automation_lane.dart';
 export 'src/nodes/modulation/branch.dart';
 export 'src/nodes/modulation/chance.dart';
 export 'src/nodes/modulation/clock.dart';

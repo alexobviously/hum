@@ -142,6 +142,11 @@ class TransportClockProcessor({double? pulsesPerBeat})
     final (int num, int den) = t.timeSignature;
     final double effectivePulsesPerBeat = _pulsesPerBeat ?? (den / 4.0);
     final double beatsPerBar = num * (4.0 / den);
+    final double invBeatsPerBar = 1.0 / beatsPerBar;
+    final double beatsPerSample = bpm / (60.0 * context.sampleRate);
+    // Tiny epsilon absorbs IEEE-754 rounding on `startBeat + i * beatsPerSample`
+    // at exact integer pulse/bar boundaries (80 million times smaller than 1 sample).
+    const double eps = 1e-12;
 
     final int spanCount = t.spanCount;
     // Detect start/seek discontinuity at the start of the block (mid-block
@@ -157,7 +162,7 @@ class TransportClockProcessor({double? pulsesPerBeat})
     for (int s = 0; s < spanCount; s++) {
       final int offset = t.spanOffset(s);
       final int length = t.spanLength(s);
-      final int startFrame = t.spanStartFrame(s);
+      final double startBeat = t.spanStartBeat(s);
 
       if (s > 0) {
         resetOut[offset] = 1.0;
@@ -165,15 +170,15 @@ class TransportClockProcessor({double? pulsesPerBeat})
       }
 
       for (int i = 0; i < length; i++) {
-        final int frame = startFrame + i;
-        final double beat = t.beatAtFrame(frame);
-        final int pulseIdx = (beat * effectivePulsesPerBeat).floor();
-        final int barIdx = (beat / beatsPerBar).floor();
+        final double beat = startBeat + i * beatsPerSample;
+        final int pulseIdx = (beat * effectivePulsesPerBeat + eps).floor();
+        final int barIdx = (beat * invBeatsPerBar + eps).floor();
 
         if (!_hasPrevious) {
-          final double prevBeat = t.beatAtFrame(frame - 1);
-          final int prevPulse = (prevBeat * effectivePulsesPerBeat).floor();
-          final int prevBar = (prevBeat / beatsPerBar).floor();
+          final double prevBeat = beat - beatsPerSample;
+          final int prevPulse = (prevBeat * effectivePulsesPerBeat + eps)
+              .floor();
+          final int prevBar = (prevBeat * invBeatsPerBar + eps).floor();
           if (pulseIdx != prevPulse) {
             trigOut[offset + i] = 1.0;
           }

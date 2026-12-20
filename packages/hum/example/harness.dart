@@ -402,9 +402,13 @@ void _runOfflineBounce({
   final channels = _extractOutlets(terminal);
   final wav = WavSink.file(channels: channels, path: outputPath);
 
+  final transport = TransportEngineState(sampleRate: sampleRate)
+    ..setTempo(tempo)
+    ..play();
+
   final compileResult = compilePipeline(
     root: wav,
-    context: context,
+    context: context.withTransport(transport),
     buffers: buffers,
   );
   if (compileResult.hasErrors) {
@@ -442,12 +446,16 @@ void _runOfflineBounce({
   final stopwatch = Stopwatch()..start();
   if (analyser != null) {
     for (int i = 0; i < totalBlocks; i++) {
+      transport.beginBlock(vectorSize);
       pipeline.process();
+      transport.endBlock();
       analyser.feed(pipeline.outputs);
     }
   } else {
     for (int i = 0; i < totalBlocks; i++) {
+      transport.beginBlock(vectorSize);
       pipeline.process();
+      transport.endBlock();
     }
   }
   stopwatch.stop();
@@ -495,9 +503,13 @@ void _runAnalyse({
   required bool jsonOutput,
   Map<BufferId, AudioBuffer>? buffers,
 }) {
+  final transport = TransportEngineState(sampleRate: sampleRate)
+    ..setTempo(tempo)
+    ..play();
+
   final compileResult = compilePipeline(
     root: terminal,
-    context: context,
+    context: context.withTransport(transport),
     buffers: buffers,
   );
   if (compileResult.hasErrors) {
@@ -525,7 +537,9 @@ void _runAnalyse({
 
   final stopwatch = Stopwatch()..start();
   for (int i = 0; i < totalBlocks; i++) {
+    transport.beginBlock(vectorSize);
     pipeline.process();
+    transport.endBlock();
     analyser.feed(pipeline.outputs);
   }
   stopwatch.stop();
@@ -588,6 +602,10 @@ Future<void> _runLivePlayback({
       exitCode = 1;
       return;
     }
+
+    host.transport
+      ..setTempo(tempo)
+      ..play();
 
     final durationSeconds = tempo.bar * bars;
     final playerName = switch (output.executable) {
@@ -746,9 +764,13 @@ Future<void> _runBenchmark({
   }
 
   // Worker or in-process execution
+  final transport = TransportEngineState(sampleRate: sampleRate)
+    ..setTempo(tempo)
+    ..play();
+
   final compileResult = compilePipeline(
     root: terminal,
-    context: context,
+    context: context.withTransport(transport),
     buffers: buffers,
   );
   if (compileResult.hasErrors) {
@@ -765,10 +787,13 @@ Future<void> _runBenchmark({
   // 1. Warm-up phase: run 10,000 blocks to allow Dart VM JIT optimization & inlining
   const warmupBlocks = 25000;
   for (int i = 0; i < warmupBlocks; i++) {
+    transport.beginBlock(vectorSize);
     pipeline.process();
+    transport.endBlock();
   }
 
   // 2. Steady-state benchmark
+  transport.seek(0);
   final totalBlocks = tempo.blocksFor(
     bars: bars.toDouble(),
     sampleRate: sampleRate,
@@ -778,7 +803,9 @@ Future<void> _runBenchmark({
   stderr.writeln('=== HUM_BENCHMARK_START ===');
   final stopwatch = Stopwatch()..start();
   for (int i = 0; i < totalBlocks; i++) {
+    transport.beginBlock(vectorSize);
     pipeline.process();
+    transport.endBlock();
   }
   stopwatch.stop();
   stderr.writeln('=== HUM_BENCHMARK_END ===');

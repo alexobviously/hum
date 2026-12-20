@@ -8,7 +8,23 @@ enum NoteValue {
   quarter,
   eighth,
   sixteenth,
-  thirtySecond,
+  thirtySecond;
+
+  /// Duration of this note value in quarter-note beats.
+  double get beats => switch (this) {
+    .whole => 4.0,
+    .half => 2.0,
+    .quarter => 1.0,
+    .eighth => 0.5,
+    .sixteenth => 0.25,
+    .thirtySecond => 0.125,
+  };
+
+  /// Dotted duration (`beats * 1.5`) in quarter-note beats.
+  double get dottedBeats => beats * 1.5;
+
+  /// Triplet duration (`beats * 2 / 3`) in quarter-note beats.
+  double get tripletBeats => beats * (2.0 / 3.0);
 }
 
 /// Represents musical tempo and metrical timing.
@@ -105,6 +121,14 @@ class const Tempo(
   }) {
     return 1.0 / durationOf(value, dotted: dotted, triplet: triplet);
   }
+
+  /// Number of quarter-note beats in one bar of [timeSignature]
+  /// (e.g. `4.0` in `4/4`, `3.0` in `3/4`, `3.5` in `7/8`).
+  double get beatsPerBar => timeSignature.$1 * (4.0 / timeSignature.$2);
+
+  /// Converts a musical [bars] + [beats] offset into quarter-note beats.
+  double beatsFor({double bars = 0.0, double beats = 0.0}) =>
+      (bars * beatsPerBar) + beats;
 
   /// Calculates the total number of audio samples for a given duration of bars and beats.
   int samplesFor({

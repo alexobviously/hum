@@ -58,18 +58,23 @@ void main(List<String> args) => runDemo(
     final rawRight = padRight.sum.outlet.mult(0.22);
 
     // Slow 4-bar filter sweep across the supersaw pad
-    final cutoffLfo = SineOscillator(
-      frequency: .value(1 / (tempo.bar * 4)),
-    ).mapRange(650.0, 3400.0);
+    final cutoffLane = AutomationLane.looping(
+      loopBeats: 16,
+      points: const [
+        .pt(0, 650.0, curve: .smoothstep),
+        .pt(8, 3400.0, curve: .smoothstep),
+        .pt(16, 650.0),
+      ],
+    );
 
     final filtL = SvfFilter(
       input: rawLeft.outlet,
-      cutoff: .signal(cutoffLfo.outlet),
+      cutoff: .signal(cutoffLane.outlet),
       resonance: const .value(1.8),
     );
     final filtR = SvfFilter(
       input: rawRight.outlet,
-      cutoff: .signal(cutoffLfo.outlet),
+      cutoff: .signal(cutoffLane.outlet),
       resonance: const .value(1.8),
     );
 
@@ -108,9 +113,14 @@ void main(List<String> args) => runDemo(
     );
 
     // Slowly morph gate hold time from tight staccato (10ms) to swelling groove (75ms)
-    final holdLfo = SineOscillator(
-      frequency: .value(1 / (tempo.bar * 4)),
-    ).mapRange(0.010, 0.075);
+    final holdLane = AutomationLane.looping(
+      loopBeats: 16,
+      points: const [
+        .pt(0, 0.010, curve: .smoothstep),
+        .pt(8, 0.075, curve: .smoothstep),
+        .pt(16, 0.010),
+      ],
+    );
 
     // Stereo-linked NoiseGate chopping the pad via the external sidechain key
     final gated = NoiseGate.stereo(
@@ -121,7 +131,7 @@ void main(List<String> args) => runDemo(
       hysteresis: const .value(2.0),
       range: .value(rangeDb),
       attack: const .value(0.004),
-      hold: .signal(holdLfo.outlet),
+      hold: .signal(holdLane.outlet),
       release: const .value(0.045),
     );
 

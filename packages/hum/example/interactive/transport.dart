@@ -96,6 +96,14 @@ AudioNode _buildGraph({required double clickGain}) {
     ]),
   );
   final bassEnv = Decay.pure(trigger: clock.trigger, time: const .value(0.14));
+  final bassCutoffSweep = AutomationLane.looping(
+    loopBeats: 8.0,
+    points: const [
+      .pt(0, 160, curve: .smoothstep),
+      .pt(4, 1400, curve: .easeIn),
+      .pt(8, 160),
+    ],
+  );
   final bassOsc = SawtoothOscillator(frequency: .signal(bassPitch.outlet));
   final bassFilter = SvfFilter(
     input: bassOsc.outlet,
@@ -105,7 +113,7 @@ AudioNode _buildGraph({required double clickGain}) {
           input: bassEnv.outlet,
           value: const .value(900.0),
         ).outlet,
-        value: const .value(180.0),
+        value: .signal(bassCutoffSweep.outlet),
       ).outlet,
     ),
     resonance: const .value(0.35),
