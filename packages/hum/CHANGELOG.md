@@ -1,5 +1,6 @@
 ## 0.1.6
 * `PitchDetector`: moved `hopSize` and `maxFrequency` from `fixedProps` to `dynamicProps` so they update in-place without rebuilding the processor.
+* `VoiceBank`: polyphonic subgraph synth, supports MIDI and graph trigger input.
 
 ## 0.1.5
 * PCM24 wav export.

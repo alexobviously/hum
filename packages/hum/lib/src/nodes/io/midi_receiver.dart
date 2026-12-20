@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:hum/hum.dart';
 
+import '../../midi/midi_event_queue.dart';
+
 /// Note selection priority used by [MidiReceiver] in monophonic mode
 /// (`voiceCount == 1`) when multiple keys are held simultaneously.
 enum NotePriority {
@@ -15,9 +17,16 @@ enum NotePriority {
   high,
 }
 
-/// Voice stealing policy used by [MidiReceiver] in polyphonic mode
-/// (`voiceCount > 1`) when all voices are active and a new note arrives.
+/// Voice stealing policy used by [MidiReceiver] and [VoiceBank] in polyphonic
+/// mode when all voices are active and a new note arrives.
 enum VoiceStealMode {
+  /// Steal the voice with the lowest current output amplitude.
+  ///
+  /// Supported natively by [VoiceBank] (which observes each voice's live peak
+  /// level). In [MidiReceiver] (which only emits CV and cannot observe voice
+  /// amplitude), falls back to [oldest].
+  quietest,
+
   /// Steal the voice that has been sounding the longest.
   oldest,
 
@@ -265,7 +274,7 @@ class MidiReceiverProcessor({
   );
 
   // Maps MIDI CC number (0..127) -> index into _ccValues, or -1 if unused.
-  late final Int32List _ccToSlot = _buildCcLookup(ccs);
+  late final Int32List _ccToSlot = buildMidiCcLookup(ccs);
   final Float64List _ccValues = Float64List(ccs.length);
 
   // Struct-of-arrays emulating `List<({int note, double velocity})>` for the
@@ -275,28 +284,12 @@ class MidiReceiverProcessor({
   final Float64List _monoVelocities = Float64List(128);
   int _monoDepth = 0;
 
-  // Struct-of-arrays emulating `List<({int sampleOffset, MidiMessage message})>`
-  // for events queued before the upcoming audio block. Slots are reused across
-  // blocks up to the high-water mark so onEvent/process avoid boxing records.
-  final List<int> _eventOffsets = [];
-  final List<MidiMessage?> _eventMessages = [];
-  int _eventCount = 0;
+  final MidiEventQueue _eventQueue = MidiEventQueue();
 
   double _pitchBend = 0.0;
   double _aftertouch = 0.0;
   bool _sustainDown = false;
   int _noteOrderCounter = 0;
-
-  static Int32List _buildCcLookup(List<int> ccs) {
-    final table = Int32List(128)..fillRange(0, 128, -1);
-    for (int i = 0; i < ccs.length; i++) {
-      final cc = ccs[i];
-      if (cc >= 0 && cc < 128 && table[cc] == -1) {
-        table[cc] = i;
-      }
-    }
-    return table;
-  }
 
   @override
   void update(Object params) {
@@ -315,14 +308,7 @@ class MidiReceiverProcessor({
 
   @override
   void onEvent(MidiMessage event, [int sampleOffset = 0]) {
-    if (_eventCount < _eventOffsets.length) {
-      _eventOffsets[_eventCount] = sampleOffset;
-      _eventMessages[_eventCount] = event;
-    } else {
-      _eventOffsets.add(sampleOffset);
-      _eventMessages.add(event);
-    }
-    _eventCount++;
+    _eventQueue.add(event, sampleOffset);
   }
 
   void _recomputeAllFrequencies() {
@@ -517,7 +503,7 @@ class MidiReceiverProcessor({
       for (int v = 1; v < _voices.length; v++) {
         final slot = _voices[v];
         final steal = switch (stealMode) {
-          .oldest => slot.order < target!.order,
+          .oldest || .quietest => slot.order < target!.order,
           .lowest => slot.note < target!.note,
           .highest => slot.note > target!.note,
         };
@@ -584,7 +570,7 @@ class MidiReceiverProcessor({
     final numVoices = _voices.length;
 
     // Fast path: no events queued this block -> fill constant buffers directly.
-    if (_eventCount == 0) {
+    if (!_eventQueue.isNotEmpty) {
       outputs[MidiReceiver.pitchBendOutlet].fillRange(0, length, _pitchBend);
       outputs[MidiReceiver.aftertouchOutlet].fillRange(0, length, _aftertouch);
       for (int c = 0; c < numCcs; c++) {
@@ -609,22 +595,8 @@ class MidiReceiverProcessor({
       return;
     }
 
-    // Sort queued events by sampleOffset (stable for small queues via insertion).
-    final qLen = _eventCount;
-    if (qLen > 1) {
-      for (int i = 1; i < qLen; i++) {
-        final offset = _eventOffsets[i];
-        final msg = _eventMessages[i];
-        int j = i - 1;
-        while (j >= 0 && _eventOffsets[j] > offset) {
-          _eventOffsets[j + 1] = _eventOffsets[j];
-          _eventMessages[j + 1] = _eventMessages[j];
-          j--;
-        }
-        _eventOffsets[j + 1] = offset;
-        _eventMessages[j + 1] = msg;
-      }
-    }
+    _eventQueue.sortByOffset();
+    final int qLen = _eventQueue.length;
 
     final bendOut = outputs[MidiReceiver.pitchBendOutlet];
     final aftertouchOut = outputs[MidiReceiver.aftertouchOutlet];
@@ -632,8 +604,8 @@ class MidiReceiverProcessor({
     int qIdx = 0;
 
     for (int i = 0; i < length; i++) {
-      while (qIdx < qLen && _eventOffsets[qIdx] <= i) {
-        _applyMessage(_eventMessages[qIdx]!);
+      while (qIdx < qLen && _eventQueue.offsetAt(qIdx) <= i) {
+        _applyMessage(_eventQueue.messageAt(qIdx));
         qIdx++;
       }
 
@@ -659,12 +631,9 @@ class MidiReceiverProcessor({
 
     // Drain any events whose sampleOffset was >= length (defensive).
     while (qIdx < qLen) {
-      _applyMessage(_eventMessages[qIdx]!);
+      _applyMessage(_eventQueue.messageAt(qIdx));
       qIdx++;
     }
-    for (int i = 0; i < qLen; i++) {
-      _eventMessages[i] = null;
-    }
-    _eventCount = 0;
+    _eventQueue.clear();
   }
 }

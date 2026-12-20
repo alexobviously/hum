@@ -70,8 +70,10 @@ Future<void> main(List<String> args) async {
     exit(0);
   }
 
-  final voiceCount = (int.tryParse(results.option('voices') ?? '') ?? 6)
-      .clamp(1, 16);
+  final voiceCount = (int.tryParse(results.option('voices') ?? '') ?? 6).clamp(
+    1,
+    16,
+  );
   final bufferFrames = int.tryParse(results.option('buffer') ?? '') ?? 512;
   final enableLog = results.flag('log');
 
@@ -158,7 +160,7 @@ Future<void> main(List<String> args) async {
       exit(1);
     }
 
-    final midiChannel = patch.midi.events(host)!;
+    final midiChannel = patch.voices.events(host)!;
     final meterChannel = host.telemetryOf(patch.meter);
     midiConn = await HumMidi.openInput(selectedPort);
 
@@ -407,11 +409,11 @@ Future<void> main(List<String> args) async {
         writeLog(
           'DSP',
           'avg=${s.avgPercent.toStringAsFixed(1)}% '
-          'peak=${s.peakPercent.toStringAsFixed(1)}% '
-          'avgUs=${s.avgBlockMicros.toStringAsFixed(1)} '
-          'peakUs=${s.peakBlockMicros.toStringAsFixed(1)} '
-          'budgetUs=${s.budgetMicros.toStringAsFixed(1)} '
-          'blocks=${s.blockCount}$flag',
+              'peak=${s.peakPercent.toStringAsFixed(1)}% '
+              'avgUs=${s.avgBlockMicros.toStringAsFixed(1)} '
+              'peakUs=${s.peakBlockMicros.toStringAsFixed(1)} '
+              'budgetUs=${s.budgetMicros.toStringAsFixed(1)} '
+              'blocks=${s.blockCount}$flag',
         );
       }
     });
@@ -433,7 +435,11 @@ Future<void> main(List<String> args) async {
         } else if (msg case NoteOff(:final note)) {
           heldNotes.remove(note);
           if (sustainDown) sustainedNotes.add(note);
-        } else if (msg case ControlChange(:final controller, :final value, :final valueNorm)) {
+        } else if (msg case ControlChange(
+          :final controller,
+          :final value,
+          :final valueNorm,
+        )) {
           if (controller == ControlChange.sustain) {
             sustainDown = value >= 64;
             if (!sustainDown) sustainedNotes.clear();
@@ -715,7 +721,9 @@ String _formatActiveNotes(
           : '$ansiYellow${midiToNote(n)}$ansiReset',
   ].join('  ');
   final chord = _identifyChord(all);
-  final chordTag = chord != null ? '   $ansiMagenta$ansiBold[$chord]$ansiReset' : '';
+  final chordTag = chord != null
+      ? '   $ansiMagenta$ansiBold[$chord]$ansiReset'
+      : '';
   final susTag = sustainDown ? '  $ansiYellow[SUS]$ansiReset' : '';
   return '$chips$chordTag$susTag';
 }

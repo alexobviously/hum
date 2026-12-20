@@ -11,23 +11,16 @@ class SynthPatch({
   required var WavetableHandle wavetable,
   final int voiceCount = 6,
 }) {
-  MidiReceiver? _midi;
+  VoiceBank? _voices;
   Meter? _meter;
 
-  MidiReceiver get midi => _midi!;
+  VoiceBank get voices => _voices!;
   Meter get meter => _meter!;
 
   TerminalNode buildGraph() {
-    final midi = MidiReceiver(
-      voiceCount: voiceCount,
-      notePriority: .last,
-      retrigger: false,
-      bendSemitones: 2.0,
-    );
-    _midi = midi;
-
     final tempo = Tempo(state.bpm.value);
-    final vibratoHz = syncDivisionAt(state.vibratoRate.value).frequencyAt(tempo);
+    final vibratoHz = syncDivisionAt(state.vibratoRate.value)
+        .frequencyAt(tempo);
     final filterLfoHz = syncDivisionAt(
       state.filterLfoRate.value,
     ).frequencyAt(tempo);
@@ -52,18 +45,19 @@ class SynthPatch({
     final detuneRatio = math.pow(2.0, state.detune.value / 1200.0).toDouble();
     final voiceGain = 0.45 / voiceCount;
 
-    final voiceOutlets = <Outlet>[
-      for (final v in midi.voices)
-        _buildVoice(v, vibMult, cutoffSignal, detuneRatio, voiceGain),
-    ];
-
-    final mixed = voiceOutlets.length == 1
-        ? voiceOutlets.first
-        : Sum(inputs: voiceOutlets).outlet;
+    final voiceBank = VoiceBank.mono(
+      voices: voiceCount,
+      gain: .value(voiceGain),
+      bendSemitones: 2.0,
+      stealMode: .quietest,
+      inputs: {'vib': vibMult, 'cutoff': cutoffSignal},
+      buildVoice: (v) => _buildVoice(v, detuneRatio),
+    );
+    _voices = voiceBank;
 
     // FX Rack: Saturator -> Chorus -> Stereo Delay -> Stereo Reverb -> Meter
     final saturated = Saturator.mono(
-      mixed,
+      voiceBank.outlet,
       drive: .value(state.drive.value),
     ).outlet;
 
@@ -96,16 +90,10 @@ class SynthPatch({
     return Out.stereo(left: meter.left, right: meter.right);
   }
 
-  Outlet _buildVoice(
-    MidiVoice v,
-    Outlet vibMult,
-    Outlet cutoffSignal,
-    double detuneRatio,
-    double gain,
-  ) {
+  Outlet _buildVoice(VoiceContext v, double detuneRatio) {
     final freq = Mult.mono(
       input: v.frequency,
-      value: .signal(vibMult),
+      value: .signal(v.input('vib')),
     ).outlet;
 
     // 2-op audio-rate FM: modulator tracks `freq * fmRatio` with deviation
@@ -137,7 +125,7 @@ class SynthPatch({
 
     final filter = SvfFilter(
       input: oscMix,
-      cutoff: .signal(cutoffSignal),
+      cutoff: .signal(v.input('cutoff')),
       resonance: .value(state.resonance.value),
     );
 
@@ -158,6 +146,6 @@ class SynthPatch({
     return Mult.mono(
       input: filter.lowpass,
       value: .signal(amp),
-    ).outlet.mult(gain).outlet;
+    ).outlet;
   }
 }
