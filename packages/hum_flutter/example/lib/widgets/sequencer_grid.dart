@@ -74,7 +74,7 @@ class const SequencerGrid({
                   ) ...[
                     _StepPad(
                       size: cellSize,
-                      active: state.steps[step] == row,
+                      active: state.steps[step].contains(row),
                       onTap: () => onToggleCell(step, row),
                     ),
                     if (step < SequencerState.numSteps - 1)

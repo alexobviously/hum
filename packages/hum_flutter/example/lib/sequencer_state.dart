@@ -40,8 +40,17 @@ class SequencerState {
   static const int numSteps = 8;
   static const int numNotes = 7;
 
-  // Which note index (0..numNotes-1) is active per step, or null for a rest.
-  final List<int?> steps = [0, 2, 4, 2, 5, 4, 3, 1];
+  // Active note indices (0..numNotes-1) per step (empty set = rest).
+  final List<Set<int>> steps = [
+    {0, 2},
+    {4},
+    {2, 4},
+    {5},
+    {0, 4},
+    {3},
+    {1, 3},
+    {2},
+  ];
 
   String rootKey = 'A4';
   ScalePattern scalePattern = .major;
@@ -71,9 +80,9 @@ class SequencerState {
   double downsample = 4;
   double bitcrushMix = 0.8;
 
-  /// Most recently constructed pitch [StepSequencer], used to look up its
+  /// Most recently constructed row [StepSequencer], used to look up its
   /// live playhead [TelemetryChannel] on the host.
-  StepSequencer? freqSequencer;
+  StepSequencer? playheadSequencer;
 
   /// Most recently constructed master output [Meter], used to drive the live
   /// stereo [MeterWidget].
@@ -83,18 +92,29 @@ class SequencerState {
       scalePattern.at(.parse(rootKey)).take(numNotes).toList();
 
   void toggleCell(int step, int noteIdx) {
-    steps[step] = steps[step] == noteIdx ? null : noteIdx;
+    final Set<int> column = steps[step];
+    if (!column.remove(noteIdx)) {
+      column.add(noteIdx);
+    }
   }
 
   void randomizeSequence() {
     final rng = math.Random();
     for (int i = 0; i < numSteps; i++) {
-      steps[i] = rng.nextDouble() < 0.2 ? null : rng.nextInt(numNotes);
+      final Set<int> column = steps[i]..clear();
+      final double roll = rng.nextDouble();
+      if (roll < 0.15) continue; // rest
+      final int noteCount = roll < 0.65 ? 1 : (roll < 0.90 ? 2 : 3);
+      for (int k = 0; k < noteCount; k++) {
+        column.add(rng.nextInt(numNotes));
+      }
     }
   }
 
   void clearSequence() {
-    steps.fillRange(0, numSteps, null);
+    for (final Set<int> column in steps) {
+      column.clear();
+    }
   }
 
   void randomizeSettings() {
@@ -138,63 +158,78 @@ class SequencerState {
       pulseWidth: const .value(0.5),
     );
 
-    final freqSeq = freqSequencer = StepSequencer.fromList(
-      clock: clock.trigger,
-      steps: [
-        for (final noteIdx in steps) currentNotes[noteIdx ?? 0].hz,
-      ],
-    );
+    // One 2-voice VoiceBank per scale row: allows simultaneous chords across
+    // all 7 rows, overlapping release tails on repeated notes, and 0% CPU
+    // sleeping for idle rows.
+    final List<Outlet> rowOutlets = [];
+    for (int row = 0; row < numNotes; row++) {
+      final double noteHz = currentNotes[row].hz;
+      final rowSeq = StepSequencer.fromList(
+        clock: clock.trigger,
+        steps: [
+          for (int s = 0; s < numSteps; s++) steps[s].contains(row) ? 1.0 : 0.0,
+        ],
+      );
+      if (row == 0) {
+        playheadSequencer = rowSeq;
+      }
 
-    // 1.0 for active steps, 0.0 for rests — multiplied with clock.gate so
-    // empty columns stay silent while delay/reverb tails ring out.
-    final gateSeq = StepSequencer.fromList(
-      clock: clock.trigger,
-      steps: [
-        for (final noteIdx in steps) noteIdx != null ? 1.0 : 0.0,
-      ],
-    );
+      final rowTrigger = Mult.mono(
+        input: clock.trigger,
+        value: .signal(rowSeq.outlet),
+      );
+      final rowGate = Mult.mono(
+        input: clock.gate,
+        value: .signal(rowSeq.outlet),
+      );
 
-    final stepGate = Mult.mono(
-      input: clock.gate,
-      value: .signal(gateSeq.outlet),
-    );
+      final rowBank = VoiceBank.mono(
+        voices: 2,
+        trigger: rowTrigger.outlet,
+        gate: rowGate.outlet,
+        gain: const .value(0.45),
+        stealMode: .quietest,
+        buildVoice: (v) {
+          final sine = SineOscillator(
+            frequency: .value(noteHz),
+          ).outlet.mult(sineLevel);
+          final square = SquareOscillator(
+            frequency: .value(noteHz),
+          ).outlet.mult(squareLevel);
+          final saw = SawtoothOscillator(
+            frequency: .value(noteHz),
+          ).outlet.mult(sawLevel);
 
-    final sine = SineOscillator(
-      frequency: .signal(freqSeq.outlet),
-    ).outlet.mult(sineLevel);
+          final mixed = (sine.outlet + square.outlet + saw.outlet).clip(1.0);
 
-    final square = SquareOscillator(
-      frequency: .signal(freqSeq.outlet),
-    ).outlet.mult(squareLevel);
+          final filter = SvfFilter(
+            input: mixed,
+            cutoff: .value(cutoff),
+            resonance: .value(resonance),
+          );
 
-    final saw = SawtoothOscillator(
-      frequency: .signal(freqSeq.outlet),
-    ).outlet.mult(sawLevel);
+          final env = Adsr(
+            gate: v.gate,
+            attack: .value(attack),
+            decay: .value(decay),
+            sustain: .value(sustain),
+            release: .value(release),
+            curve: .exponential,
+          );
 
-    final mixed = (sine.outlet + square.outlet + saw.outlet).clip(1.0);
+          return Mult.mono(
+            input: filter.lowpass,
+            value: .signal(env.outlet),
+          ).outlet;
+        },
+      );
+      rowOutlets.add(rowBank.outlet);
+    }
 
-    final filter = SvfFilter(
-      input: mixed,
-      cutoff: .value(cutoff),
-      resonance: .value(resonance),
-    );
-
-    final env = Adsr(
-      gate: stepGate.outlet,
-      attack: .value(attack),
-      decay: .value(decay),
-      sustain: .value(sustain),
-      release: .value(release),
-      curve: .exponential,
-    );
-
-    final voiced = Mult.mono(
-      input: filter.lowpass,
-      value: .signal(env.outlet),
-    );
+    final polyMix = Sum(inputs: rowOutlets);
 
     final crushed = Bitcrusher.mono(
-      input: voiced.outlet,
+      input: polyMix.outlet,
       bitDepth: .value(bitDepth),
       downsample: .value(downsample),
       mix: .value(bitcrushEnabled ? bitcrushMix : 0.0),
@@ -217,12 +252,14 @@ class SequencerState {
     final master = Mult.stereo(
       leftInput: reverb.left,
       rightInput: reverb.right,
-      value: const .value(0.5),
+      value: const .value(0.55),
     );
 
+    final limited = Limiter.stereo(master.outlets[0], master.outlets[1]);
+
     final meter = masterMeter = Meter.stereo(
-      left: master.outlets[0],
-      right: master.outlets[1],
+      left: limited.left,
+      right: limited.right,
     );
 
     final outCh = session.outputChannels;

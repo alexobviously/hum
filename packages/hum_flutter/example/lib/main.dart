@@ -67,7 +67,7 @@ class _SequencerPageState extends State<SequencerPage> {
       listenable: _audio,
       builder: (context, _) {
         final wide = MediaQuery.sizeOf(context).width >= 780;
-        final seq = _state.freqSequencer;
+        final seq = _state.playheadSequencer;
         final meter = _state.masterMeter;
         final playheadChannel = _audio.isPlaying && seq != null
             ? _audio.telemetryOf(seq)
