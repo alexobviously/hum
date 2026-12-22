@@ -7,6 +7,11 @@
 /// ```
 library;
 
-export 'src/dsl/ops.dart';
+export 'src/dsl/ops/dynamics.dart';
+export 'src/dsl/ops/effects.dart';
+export 'src/dsl/ops/filters.dart';
+export 'src/dsl/ops/modulation.dart';
+export 'src/dsl/ops/routing.dart';
+export 'src/dsl/ops/sources.dart';
 export 'src/dsl/signal.dart';
 export 'src/dsl/stage.dart';
