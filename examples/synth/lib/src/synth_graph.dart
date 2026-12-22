@@ -78,7 +78,7 @@ class SynthPatch({
     // 2-op audio-rate FM: modulator tracks `freq * fmRatio` with deviation
     // scaled by `freq * fmAmount` (constant modulation index across octaves).
     final fmMod =
-    sine(freq * state.fmRatio.value) * (freq * state.fmAmount.value);
+        sine(freq * state.fmRatio.value) * (freq * state.fmAmount.value);
     final carrierFreq = freq + fmMod;
 
     final oscA = WavetableOscillator(

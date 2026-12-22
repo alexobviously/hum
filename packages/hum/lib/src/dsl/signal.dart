@@ -7,8 +7,7 @@ import 'package:hum/src/dsl/stage.dart';
 /// Tracks its channel count dynamically (`numChannels`) and supports:
 /// - `>>` — pipe into a [Stage]
 /// - `>>>` — terminate into a [Sink]
-/// - `|` — parallel mix (channel-wise sum, lower precedence than `>>`)
-/// - `&` — channel stacking (concatenate channels, e.g. `left & right`)
+/// - `|` — channel stacking / parallel lanes (e.g. `left | right` → stereo)
 /// - `+` / `-` — channel-wise add / subtract (and unary `-` for phase invert)
 /// - `*` / `/` — VCA / ring modulation or scalar gain scaling
 /// - `[]` — extract a single channel as a mono [Signal]
@@ -32,16 +31,13 @@ class Signal(@override final List<Outlet> outlets) with MultiChannelOut {
   /// Terminates this signal into [sink] (e.g. `signal >>> out`).
   TerminalNode operator >>>(Sink sink) => sink.apply(this);
 
-  /// Sums this signal channel-wise with [other] (parallel mix).
-  ///
-  /// Has lower precedence than `>>`, so two chains can be mixed without
-  /// wrapping each side in parentheses:
-  /// `sine(220) >> lpf(800) | saw(110) >> hpf(400)`.
-  Signal operator |(ChannelOut other) => this + other;
-
   /// Concatenates this signal's channels with [other]'s channels
-  /// (e.g. `left & right` creates a 2-channel stereo [Signal]).
-  Signal operator &(ChannelOut other) => Signal([
+  /// (e.g. `left | right` creates a 2-channel stereo [Signal]).
+  ///
+  /// Has lower precedence than `>>`, so two chains can be paired into stereo
+  /// channels without parentheses:
+  /// `sine(220) >> lpf(800) | sine(224) >> hpf(400)`.
+  Signal operator |(ChannelOut other) => Signal([
     ...outlets,
     ...other.audioOutlets,
   ]);
@@ -162,9 +158,6 @@ extension ChannelOutDsl on ChannelOut {
   /// Terminates this node directly into [sink] (e.g. `node >>> out`).
   TerminalNode operator >>>(Sink sink) => sink.apply(Signal(audioOutlets));
 
-  /// Sums this node channel-wise with [other] (parallel mix).
+  /// Concatenates this node's channels with [other]'s channels (`left | right`).
   Signal operator |(ChannelOut other) => Signal(audioOutlets) | other;
-
-  /// Concatenates this node's channels with [other]'s channels.
-  Signal operator &(ChannelOut other) => Signal(audioOutlets) & other;
 }

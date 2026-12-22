@@ -77,16 +77,11 @@ class Stage(final Signal Function(Signal input) apply) {
   /// Composes this stage with [next], producing a combined stage.
   Stage operator >>(Stage next) => Stage((input) => next.apply(apply(input)));
 
-  /// Runs this stage and [other] in parallel on the same input signal and sums
-  /// their outputs channel-wise (e.g. parallel compression / dry-wet blends).
+  /// Runs this stage and [other] in parallel on the same input signal and
+  /// stacks their output channels (e.g. `lpf(500) | hpf(500)` produces a
+  /// 2-channel signal from a mono input).
   Stage operator |(Stage other) =>
       Stage((input) => apply(input) | other.apply(input));
-
-  /// Runs this stage and [other] in parallel on the same input signal and
-  /// stacks their output channels (e.g. `lpf(500) & hpf(500)` produces a
-  /// 2-channel signal from a mono input).
-  Stage operator &(Stage other) =>
-      Stage((input) => apply(input) & other.apply(input));
 
   static void _expectChannels(Signal input, int expected, String stageName) {
     if (input.numChannels != expected) {
