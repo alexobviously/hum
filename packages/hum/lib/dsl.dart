@@ -3,7 +3,7 @@
 /// ```dart
 /// import 'package:hum/dsl.dart';
 ///
-/// final graph = sine(220) >> lpf(800) >> pan(0.2) >> delay(0.25) >> verb();
+/// final graph = sine(220) >> lpf(800) >> pan(0.2) >> delay(0.25) >> verb() >>> out;
 /// ```
 library;
 

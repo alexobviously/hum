@@ -51,8 +51,6 @@ class Stage(final Signal Function(Signal input) apply) {
   static Stage channels(ChannelOut Function(List<Outlet> channels) build) =>
       Stage((input) => Signal.from(build(input.outlets)));
 
-  // TODO: replace with an extension on ControlParam when static extensions drops: https://github.com/dart-lang/language/issues/723
-
   /// Converts a DSL [Param] (`num`, 1-channel [Signal]/[MonoOut], or
   /// [ControlParam<double>]) into a [ControlParam<double>].
   ///
@@ -87,4 +85,15 @@ class Stage(final Signal Function(Signal input) apply) {
       );
     }
   }
+}
+
+/// A terminal sink consuming a [Signal] via `>>>` and returning a
+/// [TerminalNode] (such as [Out]).
+///
+/// ```dart
+/// final graph = sine(220) >> lpf(800) >> pan(0.2) >> verb() >>> out;
+/// ```
+class Sink(final TerminalNode Function(Signal input) apply) {
+  /// Applies this sink directly to [source] (e.g. `out(signal)`).
+  TerminalNode call(ChannelOut source) => apply(Signal.from(source));
 }

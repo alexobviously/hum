@@ -119,6 +119,28 @@ void main() {
       expect(() => lpf(sine(220) >> pan(0.0)), throwsStateError);
     });
 
+    test('terminates pipes with >>> out and captures nodes with tap<T>', () {
+      Meter? meterNode;
+      BiquadFilter? filterNode;
+
+      final graph =
+          sine(220) >>
+          lpf(800) >>
+          tap<BiquadFilter>((f) => filterNode = f) >>
+          pan(0.2) >>
+          meter() >>
+          tap<Meter>((m) => meterNode = m) >>>
+          out;
+
+      expect(graph, isA<Out>());
+      expect((graph as Out).channels.length, 2);
+      expect(filterNode, isA<BiquadFilter>());
+      expect(meterNode, isA<Meter>());
+      expect(meterNode!.numChannels, 2);
+
+      expect(() => sine(440) >> tap<Meter>((_) {}), throwsStateError);
+    });
+
     test('throws clear StateError on channel-count mismatch', () {
       expect(() => sine(440) >> verb(), throwsStateError);
       expect(() => (sine(440) >> pan(0.0)) >> pan(0.5), throwsStateError);

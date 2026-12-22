@@ -5,7 +5,8 @@ import 'package:hum/src/dsl/stage.dart';
 /// pipeline.
 ///
 /// Tracks its channel count dynamically (`numChannels`) and supports piping
-/// into [Stage]s via `>>`, summing via `+`, and multiplying/modulating via `*`.
+/// into [Stage]s via `>>`, terminating into a [Sink] via `>>>`, summing via
+/// `+`, and multiplying/modulating via `*`.
 class Signal(@override final List<Outlet> outlets) with MultiChannelOut {
   /// Creates a 1-channel [Signal] from any [MonoOut] (including an [Outlet]).
   factory Signal.mono(MonoOut source) => Signal([source.outlet]);
@@ -19,6 +20,9 @@ class Signal(@override final List<Outlet> outlets) with MultiChannelOut {
 
   /// Pipes this signal into [stage].
   Signal operator >>(Stage stage) => stage.apply(this);
+
+  /// Terminates this signal into [sink] (e.g. `signal >>> out`).
+  TerminalNode operator >>>(Sink sink) => sink.apply(this);
 
   /// Sums this signal channel-wise with [other].
   ///
@@ -73,6 +77,6 @@ extension ChannelOutDsl on ChannelOut {
   /// Pipes this node directly into [stage].
   Signal operator >>(Stage stage) => stage.apply(Signal(audioOutlets));
 
-  /// Wraps this node's audio outlets in a terminal [Out] node.
-  Out get out => Out(channels: audioOutlets);
+  /// Terminates this node directly into [sink] (e.g. `node >>> out`).
+  TerminalNode operator >>>(Sink sink) => sink.apply(Signal(audioOutlets));
 }
