@@ -79,7 +79,8 @@ class const MeterReading(final List<ChannelLevel> channels) {
 /// or attached as a side-tap via `setGraph(roots: [out, meter])`.
 class Meter({
   required final List<Outlet> inputs,
-}) extends AudioNode<MeterProcessor> with TelemetryNode<MeterReading> {
+}) extends AudioNode<MeterProcessor>
+    with TelemetryNode<MeterReading>, MultiChannelOut {
   /// Creates a single-channel [Meter].
   factory mono({required Outlet input}) => Meter(inputs: [input]);
 
@@ -88,6 +89,7 @@ class Meter({
       Meter(inputs: [left, right]);
 
   /// Number of channels metered by this node.
+  @override
   int get numChannels => inputs.length;
 
   @override
@@ -102,12 +104,15 @@ class Meter({
   ];
 
   /// Passthrough outlet for mono usage.
+  @override
   Outlet get outlet => outlets.first;
 
   /// Left passthrough outlet for stereo usage.
+  @override
   Outlet get left => outlets[0];
 
   /// Right passthrough outlet for stereo usage.
+  @override
   Outlet get right => outlets[1];
 
   @override

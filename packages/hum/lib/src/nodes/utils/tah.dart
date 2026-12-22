@@ -21,7 +21,7 @@ class Tah({
   required final List<Outlet> channels,
   final double threshold = 0.5,
   final bool activeHigh = true,
-}) extends AudioNode<TahProcessor> {
+}) extends AudioNode<TahProcessor> with MultiChannelOut {
   static const gateInlet = 0;
 
   factory mono({
@@ -62,6 +62,7 @@ class Tah({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

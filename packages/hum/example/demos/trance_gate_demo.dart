@@ -1,3 +1,4 @@
+import 'package:hum/dsl.dart';
 import 'package:hum/hum.dart';
 
 import '../harness.dart';
@@ -34,28 +35,18 @@ void main(List<String> args) => runDemo(
       ['G2', 'D3', 'A3', 'B3'], // Gadd9
     ];
 
-    final padLeft = <Outlet>[];
-    final padRight = <Outlet>[];
-
-    for (int voice = 0; voice < 4; voice++) {
-      final pitches = [for (final c in chords) Note.parse(c[voice]).hz];
-      final seq = StepSequencer.fromList(
-        clock: barClock.trigger,
-        steps: pitches,
-      );
-      final smoothPitch = seq.cv.slew(0.025, pitches.first);
-      final swarm = Swarm.sawtooth(
-        frequency: .signal(smoothPitch.outlet),
-        voices: 5,
-        detuneCents: 14.0,
-        stereoSpread: 0.85,
-      );
-      padLeft.add(swarm.left);
-      padRight.add(swarm.right);
-    }
-
-    final rawLeft = padLeft.sum.outlet.mult(0.22);
-    final rawRight = padRight.sum.outlet.mult(0.22);
+    final pad = mix([
+      for (int i = 0; i < 4; i++)
+        swarm(
+          seq(barClock.trigger, [
+                for (final c in chords) Note.parse(c[i]).hz,
+              ]) >>
+              slew(0.025, initialValue: Note.parse(chords.first[i]).hz),
+          voices: 5,
+          detuneCents: 14.0,
+          stereoSpread: 0.85,
+        ),
+    ]);
 
     // Slow 4-bar filter sweep across the supersaw pad
     final cutoffLane = AutomationLane.looping(
@@ -67,50 +58,21 @@ void main(List<String> args) => runDemo(
       ],
     );
 
-    final filtL = SvfFilter(
-      input: rawLeft.outlet,
-      cutoff: .signal(cutoffLane.outlet),
-      resonance: const .value(1.8),
-    );
-    final filtR = SvfFilter(
-      input: rawRight.outlet,
-      cutoff: .signal(cutoffLane.outlet),
-      resonance: const .value(1.8),
-    );
-
     // Syncopated 16th-note sidechain key pattern
     final sixteenthClock = Clock(
       frequency: .value(1 / tempo.sixteenth),
       pulseWidth: const .value(0.55),
     );
 
-    final gatePattern = StepSequencer.fromList(
-      clock: sixteenthClock.trigger,
-      steps: const [
-        1.0,
-        0.0,
-        1.0,
-        1.0,
-        0.0,
-        1.0,
-        1.0,
-        0.0,
-        1.0,
-        0.0,
-        1.0,
-        1.0,
-        0.0,
-        1.0,
-        0.0,
-        1.0,
-      ],
-    );
-
     // Multiply pattern by 16th clock gate so consecutive active steps re-articulate cleanly
-    final sidechainKey = Mult.mono(
-      input: gatePattern.cv,
-      value: .signal(sixteenthClock.gate),
-    );
+    final sidechainKey =
+        seq(sixteenthClock.trigger, const [
+          1.0, 0.0, 1.0, 1.0, //
+          0.0, 1.0, 1.0, 0.0,
+          1.0, 0.0, 1.0, 1.0,
+          0.0, 1.0, 0.0, 1.0,
+        ]) *
+        sixteenthClock.gate;
 
     // Slowly morph gate hold time from tight staccato (10ms) to swelling groove (75ms)
     final holdLane = AutomationLane.looping(
@@ -122,36 +84,26 @@ void main(List<String> args) => runDemo(
       ],
     );
 
-    // Stereo-linked NoiseGate chopping the pad via the external sidechain key
-    final gated = NoiseGate.stereo(
-      filtL.lowpass,
-      filtR.lowpass,
-      sidechain: sidechainKey.outlet,
-      threshold: const .value(-12.0),
-      hysteresis: const .value(2.0),
-      range: .value(rangeDb),
-      attack: const .value(0.004),
-      hold: .signal(holdLane.outlet),
-      release: const .value(0.045),
-    );
-
-    // Post-gate stereo reverb for shimmer without washing out the rhythmic chop
-    final verb = Freeverb.stereo(
-      left: gated.left,
-      right: gated.right,
-      roomSize: const .value(0.72),
-      damp: const .value(0.4),
-      mix: const .value(0.22),
-    );
+    // Pad -> SVF sweep -> Stereo-linked NoiseGate -> Post-gate Freeverb
+    final wetPad =
+        pad >>
+        gain(0.22) >>
+        svfLp(cutoffLane, resonance: 1.8) >>
+        noiseGate(
+          sidechain: sidechainKey,
+          threshold: -12.0,
+          hysteresis: 2.0,
+          range: rangeDb,
+          attack: 0.004,
+          hold: holdLane,
+          release: 0.045,
+        ) >>
+        verb(roomSize: 0.72, damp: 0.4, mix: 0.22);
 
     // Four-on-the-floor kick anchor so the syncopated gate locks to a clear pulse
     final kickClock = Clock(frequency: .value(1 / tempo.quarter));
-    final kick = Kick(trigger: kickClock.trigger);
-    final kickBus = kick.outlet.mult(0.5);
+    final kickBus = kick(kickClock.trigger) >> gain(0.5) >> stereo();
 
-    final mixL = (verb.left + kickBus.outlet).mult(0.8);
-    final mixR = (verb.right + kickBus.outlet).mult(0.8);
-
-    return Out.stereo(left: mixL.outlet, right: mixR.outlet);
+    return (wetPad + kickBus) >> gain(0.8) >>> out;
   },
 );

@@ -32,7 +32,7 @@ class KarplusStrong({
   final ControlParam<double> pickPosition = const .value(0.25),
   final ControlParam<double> damping = const .value(0.5),
   final double interpTime = 0.02,
-}) extends AudioNode<KarplusStrongProcessor> {
+}) extends AudioNode<KarplusStrongProcessor> with MonoOut {
   static const gateInlet = 0;
   static const frequencyInlet = 1;
   static const feedbackInlet = 2;
@@ -72,6 +72,7 @@ class KarplusStrong({
   @override
   List<Outlet> get outlets => [Outlet(node: this, index: outputOutlet)];
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

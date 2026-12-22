@@ -1,3 +1,4 @@
+import 'package:hum/dsl.dart';
 import 'package:hum/hum.dart';
 
 import '../harness.dart';
@@ -11,11 +12,7 @@ void main(List<String> args) => runDemo(
       'Ambient acoustic drone: brown noise -> ResonatorBank modal chord',
   args: args,
   builder: (context, tempo, _) {
-    final noise = NoiseGenerator(type: .brown);
-
-    final driftLfo = SineOscillator(
-      frequency: const .value(0.1),
-    ).mapRange(0.995, 1.005);
+    final driftLfo = sine(0.1) >> range(0.995, 1.005);
 
     // Am 9th modal chord
     final droneChord = [
@@ -23,43 +20,25 @@ void main(List<String> args) => runDemo(
       'E4', 'G4', 'B4', 'E5',
     ].map(Note.parse).toList();
 
-    final resonator = ResonatorBank.chord(
-      noise.outlet,
-      notes: droneChord,
-      q: const .value(45.0), // High Q produces long, bell-like sustain
-      brightness: const .value(0.92), // High frequencies decay slightly faster
-      spread: const .value(1.0), // Full stereo width
-      frequencyMultiplier: .signal(driftLfo.outlet),
-    );
-
-    final saturated = Saturator.stereo(
-      resonator.left,
-      resonator.right,
-      mode: .tanh,
-      drive: const .value(1.8),
-      mix: const .value(1.0),
-      dcBlock: true,
-    );
-
-    final reverb = Freeverb.stereo(
-      left: saturated.left,
-      right: saturated.right,
-      roomSize: const .value(0.85),
-      damp: const .value(0.4),
-      width: const .value(1.0),
-      mix: const .value(0.45),
-    );
-
-    final leveled = Compressor.stereo(
-      reverb.left,
-      reverb.right,
-      threshold: const .value(-34.0),
-      ratio: const .value(4.0),
-      attack: const .value(0.05),
-      release: const .value(0.2),
-      makeupGain: const .value(20.0),
-    );
-
-    return Out.stereo(left: leveled.left, right: leveled.right);
+    return ResonatorBank.chord(
+          noise(type: .brown).outlet,
+          notes: droneChord,
+          q: const .value(45.0), // High Q produces long, bell-like sustain
+          brightness: const .value(
+            0.92,
+          ), // High frequencies decay slightly faster
+          spread: const .value(1.0), // Full stereo width
+          frequencyMultiplier: .signal(driftLfo.outlet),
+        ) >>
+        saturate(mode: .tanh, drive: 1.8, mix: 1.0, dcBlock: true) >>
+        verb(roomSize: 0.85, damp: 0.4, width: 1.0, mix: 0.45) >>
+        compress(
+          threshold: -34.0,
+          ratio: 4.0,
+          attack: 0.05,
+          release: 0.2,
+          makeupGain: 20.0,
+        ) >>>
+        out;
   },
 );

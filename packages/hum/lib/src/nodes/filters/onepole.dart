@@ -7,7 +7,7 @@ enum OnePoleType { lowpass, highpass }
 
 typedef OnePoleParams = ({double? cutoff, OnePoleType type});
 
-class OnePoleFilter extends AudioNode<OnePoleProcessor> {
+class OnePoleFilter extends AudioNode<OnePoleProcessor> with MonoOut {
   final ControlParam<double> cutoff;
   final OnePoleType type;
   final Outlet input;
@@ -31,6 +31,7 @@ class OnePoleFilter extends AudioNode<OnePoleProcessor> {
   @override
   List<Outlet> get outlets => [Outlet(node: this, index: outputOutlet)];
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

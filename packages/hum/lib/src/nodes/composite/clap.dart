@@ -26,7 +26,7 @@ import 'package:hum/hum.dart';
 /// - [tailDecay] and [tailLevel] control the longer diffuse room tail.
 /// - [cutoff] and [resonance] tune the bandpass body (~1.1–1.5 kHz).
 /// - [seed] seeds the noise generator for repeatable output.
-class Clap {
+class Clap with MonoOut {
   final Sah velocity;
   final NoiseGenerator noiseSource;
   final SvfFilter bandpassFilter;
@@ -51,6 +51,7 @@ class Clap {
     required this.velocityAmp,
   });
 
+  @override
   Outlet get outlet => velocityAmp.outlet;
 
   factory Clap({

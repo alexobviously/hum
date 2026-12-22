@@ -18,11 +18,13 @@ enum SwarmWaveform { sawtooth, sine, triangle, square }
 /// - In-place parameter updates via [AudioHost.update] preserve oscillator phase continuity.
 /// - Frequency modulation via audio-rate signals scales all voices in parallel.
 /// - Internal oscillators and panners are accessible via [oscillators] and [panners].
-class Swarm {
+class Swarm with StereoOut {
   /// Left stereo channel outlet.
+  @override
   final Outlet left;
 
   /// Right stereo channel outlet.
+  @override
   final Outlet right;
 
   /// Normalized mono outlet (sum of all voices).

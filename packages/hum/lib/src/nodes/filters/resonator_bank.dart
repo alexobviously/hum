@@ -67,7 +67,7 @@ class ResonatorBank({
   final ControlParam<double> brightness = const .value(1.0),
   final ControlParam<double> spread = const .value(1.0),
   final ControlParam<double> mix = const .value(1.0),
-}) extends AudioNode<ResonatorBankProcessor> {
+}) extends AudioNode<ResonatorBankProcessor> with StereoOut {
   /// Creates a [ResonatorBank] driven by a single mono audio [input].
   factory mono(
     Outlet input, {
@@ -231,7 +231,9 @@ class ResonatorBank({
     Outlet(node: this, index: 1), // Right
   ];
 
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
   Outlet get outlet => outlets[0];
 

@@ -4,7 +4,7 @@ import 'package:hum/hum.dart';
 
 typedef StereoPanParams = ({double? pan});
 
-class StereoPan extends AudioNode<StereoPanProcessor> {
+class StereoPan extends AudioNode<StereoPanProcessor> with StereoOut {
   final Outlet input;
 
   /// Pan position from -1.0 (hard left) to +1.0 (hard right). 0.0 is centre.
@@ -20,7 +20,9 @@ class StereoPan extends AudioNode<StereoPanProcessor> {
   static const leftOutlet = 0;
   static const rightOutlet = 1;
 
+  @override
   Outlet get left => outlets[leftOutlet];
+  @override
   Outlet get right => outlets[rightOutlet];
 
   @override

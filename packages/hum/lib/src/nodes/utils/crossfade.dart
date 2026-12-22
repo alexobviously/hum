@@ -28,7 +28,7 @@ typedef CrossfadeParams = ({
 ///
 /// Supports mono, stereo, and multichannel inputs, with both block-constant
 /// values and audio-rate signal modulation for [position].
-class Crossfade extends AudioNode<CrossfadeProcessor> {
+class Crossfade extends AudioNode<CrossfadeProcessor> with MultiChannelOut {
   final List<Outlet> a;
   final List<Outlet> b;
 
@@ -86,6 +86,7 @@ class Crossfade extends AudioNode<CrossfadeProcessor> {
     interpTime: interpTime,
   );
 
+  @override
   int get numChannels => a.length;
 
   static const positionInlet = 0;
@@ -112,8 +113,11 @@ class Crossfade extends AudioNode<CrossfadeProcessor> {
   List<Outlet> get outlets =>
       List.generate(numChannels, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

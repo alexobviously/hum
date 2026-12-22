@@ -1,3 +1,4 @@
+import 'package:hum/dsl.dart';
 import 'package:hum/hum.dart';
 
 import '../harness.dart';
@@ -27,60 +28,24 @@ void main(List<String> args) => runDemo(
       pulseWidth: const .value(0.8),
     );
 
-    // 2. Alternating pitch CV: 1.0 Hz square wave (changes every 0.5s, synchronized with note clock)
-    final pitchLfo = SquareOscillator(
-      frequency: const .value(1.0),
-      usePolyBlep: false,
-    );
-    final cv = MapRange.bipolar(
-      input: pitchLfo.outlet,
-      outLow: 0.0,
-      outHigh: 1.0,
-    );
+    // 2. Stage Sequencer: advances every 2 bars (4.0 seconds @ 120 BPM)
+    final stageClock = Clock(frequency: .value(1.0 / (tempo.bar * 2)));
+    final riseSeq = seq(stageClock.trigger, const [0.0, 0.08, 0.30, 0.35]);
+    final fallSeq = seq(stageClock.trigger, const [0.0, 0.08, 0.30, 0.0]);
 
-    // 3. Stage Sequencer: advances every 2 bars (4.0 seconds @ 120 BPM)
-    final stageClock = Clock(
-      frequency: .value(1.0 / (tempo.bar * 2)),
-    );
-    final riseSeq = StepSequencer.fromList(
-      clock: stageClock.trigger,
-      steps: const [0.0, 0.08, 0.30, 0.35],
-    );
-    final fallSeq = StepSequencer.fromList(
-      clock: stageClock.trigger,
-      steps: const [0.0, 0.08, 0.30, 0.0],
-    );
+    // 3. Alternating 0 -> 1 pitch CV -> Asymmetric Slew -> A2..A4 Hz
+    final pitch =
+        SquareOscillator(frequency: const .value(1.0), usePolyBlep: false) >>
+        range(0.0, 1.0) >>
+        slew(0.0, rise: riseSeq, fall: fallSeq) >>
+        range(
+          Note.parse('A2').hz,
+          Note.parse('A4').hz,
+          inLow: 0.0,
+          inHigh: 1.0,
+        );
 
-    // 4. Slew Node:
-    // Operating on the 0.0 -> 1.0 CV signal.
-    // Because step height is 1.0 unit, the slew time in seconds matches the glide duration exactly.
-    final slew = Slew.mono(
-      input: cv.outlet,
-      rise: .signal(riseSeq.outlet),
-      fall: .signal(fallSeq.outlet),
-    );
-
-    // 5. Pitch Scaling:
-    // Maps 0.0 -> A2 (110 Hz) and 1.0 -> A4 (440 Hz)
-    final pitch = MapRange.unipolar(
-      input: slew.outlet,
-      outLow: Note.parse('A2').hz,
-      outHigh: Note.parse('A4').hz,
-    );
-
-    // 6. Synth Voice:
-    // Warm sawtooth oscillator through a 1200 Hz resonant lowpass filter.
-    final saw = SawtoothOscillator(
-      frequency: .signal(pitch.outlet),
-    );
-    final filter = SvfFilter(
-      input: saw.outlet,
-      cutoff: const .value(1200.0),
-      resonance: const .value(1.2),
-    );
-
-    // 7. Amplitude Envelope:
-    // Smooth attack, sustained body, and clean release for articulated notes.
+    // 4. Amplitude Envelope
     final env = Adsr(
       gate: noteClock.gate,
       attack: const .value(0.01),
@@ -89,26 +54,10 @@ void main(List<String> args) => runDemo(
       release: const .value(0.08),
       curve: .exponential,
     );
-    final voiced = Mult.mono(
-      value: ControlParam.signal(env.outlet),
-      input: filter.lowpass,
-    );
 
-    // 8. Master Gain:
-    // Scaled to 0.35 to guarantee clean headroom and zero clipping.
-    final master = Mult.mono(
-      value: const .value(0.35),
-      input: voiced.outlet,
-    );
-
-    // Subtle rhythmic stereo delay
-    final delay = Delay.mono(
-      input: master.outlet,
-      time: const .value(0.25),
-      feedback: const .value(0.3),
-      mix: const .value(0.25),
-    );
-
-    return Out.stereo(left: master.outlet, right: delay.outlet);
+    // 5. Saw -> 1200 Hz SVF -> Env -> Headroom -> Dry (L) | Delayed (R)
+    return (saw(pitch) >> svfLp(1200.0, resonance: 1.2)) * env * 0.35 >>
+        (gain(1.0) | delay(0.25, feedback: 0.3, mix: 0.25)) >>>
+        out;
   },
 );

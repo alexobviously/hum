@@ -112,7 +112,7 @@ typedef DCBlockParams = ({double? cutoffHz});
 class DCBlock({
   required final List<Outlet> channels,
   final double cutoffHz = 5.0,
-}) extends AudioNode<DCBlockProcessor> {
+}) extends AudioNode<DCBlockProcessor> with MultiChannelOut {
   factory mono(Outlet input, {double cutoffHz = 5.0}) =>
       DCBlock(channels: [input], cutoffHz: cutoffHz);
 
@@ -122,6 +122,7 @@ class DCBlock({
     double cutoffHz = 5.0,
   }) => DCBlock(channels: [leftInput, rightInput], cutoffHz: cutoffHz);
 
+  @override
   int get numChannels => channels.length;
 
   @override
@@ -134,8 +135,11 @@ class DCBlock({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

@@ -140,7 +140,7 @@ class const VoiceBankParams({
 /// autonomous / stochastic polyphony without MIDI.
 class VoiceBank._({
   required final int voices,
-  required final int numChannels,
+  @override required final int numChannels,
   required final VoiceBankParams bankParams,
   required final List<AudioNodeError> templateErrors,
   required final ControlParam<double> gain,
@@ -154,7 +154,8 @@ class VoiceBank._({
 }) extends AudioNode<VoiceBankProcessor>
     with
         EventNode<MidiMessage, VoiceBankProcessor>,
-        TelemetryNode<VoiceBankReading> {
+        TelemetryNode<VoiceBankReading>,
+        MultiChannelOut {
   static VoiceBank _create({
     required int voices,
     required List<Outlet> Function(VoiceContext voice) buildOutputs,
@@ -328,12 +329,15 @@ class VoiceBank._({
   );
 
   /// Mono output outlet (when created via [VoiceBank.mono]).
+  @override
   Outlet get outlet => outlets[0];
 
   /// Left stereo output outlet (when created via [VoiceBank.stereo]).
+  @override
   Outlet get left => outlets[0];
 
   /// Right stereo output outlet (when created via [VoiceBank.stereo]).
+  @override
   Outlet get right => outlets[1];
 
   int _gainInletIdx = -1;

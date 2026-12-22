@@ -43,7 +43,8 @@ void main() {
         expect(mono.outlet, equals(mono.outlets.first));
 
         final stereo = EnvelopeFollower.stereo(oscA.outlet, oscB.outlet);
-        expect(stereo.numChannels, equals(2));
+        expect(stereo.numInputChannels, equals(2));
+        expect(stereo.numChannels, equals(1));
         expect(stereo.inlets.length, equals(4)); // attack + release + 2 audio
         expect(stereo.outlets.length, equals(1));
       },

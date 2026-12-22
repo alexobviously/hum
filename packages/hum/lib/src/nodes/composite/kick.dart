@@ -24,7 +24,7 @@ import 'package:hum/hum.dart';
 /// - [decay] is the amplitude decay time, in seconds.
 /// - [drive] adds a [Saturator] with this drive after the velocity scaling, so
 ///   harder hits are also more saturated. `null` (the default) omits it.
-class Kick {
+class Kick with MonoOut {
   final Sah velocity;
   final Decay pitchEnv;
   final Mult pitchSweep;
@@ -47,6 +47,7 @@ class Kick {
     this.saturator,
   });
 
+  @override
   Outlet get outlet => saturator?.outlet ?? velocityAmp.outlet;
 
   factory Kick({

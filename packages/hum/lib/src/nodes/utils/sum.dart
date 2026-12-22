@@ -11,7 +11,8 @@ typedef SumParams = ();
 ///
 /// If no inputs are provided, the output buffer is filled with silence (0.0).
 class Sum({required final List<Outlet> inputs})
-    extends AudioNode<SumProcessor> {
+    extends AudioNode<SumProcessor>
+    with MonoOut {
   /// Convenience constructor to sum two outlets.
   factory pair(Outlet a, Outlet b) => Sum(inputs: [a, b]);
 
@@ -27,6 +28,7 @@ class Sum({required final List<Outlet> inputs})
   @override
   List<Outlet> get outlets => [Outlet(node: this, index: 0)];
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

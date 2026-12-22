@@ -27,7 +27,7 @@ class Freeverb({
   final ControlParam<double> width = const .value(1.0),
   final ControlParam<double> mix = const .value(0.3),
   final double interpTime = 0.03,
-}) extends AudioNode<FreeverbProcessor> {
+}) extends AudioNode<FreeverbProcessor> with StereoOut {
   this
     : assert(
         inputs.length == 1 || inputs.length == 2,
@@ -92,7 +92,9 @@ class Freeverb({
     Outlet(node: this, index: 1),
   ];
 
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

@@ -185,7 +185,7 @@ class AutomationLane({
   final double? loopStartBeat,
   final double? loopEndBeat,
   final Outlet? position,
-}) extends AudioNode<AutomationLaneProcessor> {
+}) extends AudioNode<AutomationLaneProcessor> with MonoOut {
   /// Immutable snapshot of the breakpoints captured at node construction so
   /// mutating a caller-owned list cannot break `diffGraph` equality checks.
   final List<AutomationPoint> points = List<AutomationPoint>.unmodifiable(
@@ -215,6 +215,7 @@ class AutomationLane({
   late final List<Outlet> outlets = [Outlet(node: this, index: 0)];
 
   /// Audio-rate evaluated automation signal.
+  @override
   Outlet get outlet => outlets[0];
 
   /// Evaluates this lane's curve at [beat] (quarter-note beats).

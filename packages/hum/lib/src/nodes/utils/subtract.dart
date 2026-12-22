@@ -17,7 +17,7 @@ typedef SubtractParams = ({double? value});
 class Subtract({
   required final ControlParam<double> value,
   required final List<Outlet> channels,
-}) extends AudioNode<SubtractProcessor> {
+}) extends AudioNode<SubtractProcessor> with MultiChannelOut {
   factory mono({
     required ControlParam<double> value,
     required Outlet input,
@@ -32,6 +32,7 @@ class Subtract({
   static const valueInlet = 0;
   static const audioInletOffset = 1;
 
+  @override
   int get numChannels => channels.length;
 
   @override
@@ -48,8 +49,11 @@ class Subtract({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

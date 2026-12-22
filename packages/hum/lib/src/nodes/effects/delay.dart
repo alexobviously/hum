@@ -22,7 +22,7 @@ class Delay({
   final ControlParam<double> damp = const .value(0.0),
   final double maxDelay = 10.0,
   final double interpTime = 0.06,
-}) extends AudioNode<DelayProcessor> {
+}) extends AudioNode<DelayProcessor> with MultiChannelOut {
   this : assert(maxDelay > 0.0, 'maxDelay must be positive');
 
   factory mono({
@@ -62,6 +62,7 @@ class Delay({
     interpTime: interpTime,
   );
 
+  @override
   int get numChannels => channels.length;
 
   static const timeInlet = 0;
@@ -87,8 +88,11 @@ class Delay({
   List<Outlet> get outlets =>
       List.generate(numChannels, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

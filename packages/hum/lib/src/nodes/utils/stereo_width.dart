@@ -31,7 +31,7 @@ class StereoWidth({
   required final Outlet right,
   final ControlParam<double> width = const .value(1.0),
   final double interpTime = 0.02,
-}) extends AudioNode<StereoWidthProcessor> {
+}) extends AudioNode<StereoWidthProcessor> implements ChannelOut {
   static const leftInlet = 0;
   static const rightInlet = 1;
   static const widthInlet = 2;
@@ -40,6 +40,12 @@ class StereoWidth({
 
   Outlet get outLeft => outlets[leftOutlet];
   Outlet get outRight => outlets[rightOutlet];
+
+  @override
+  List<Outlet> get audioOutlets => [outLeft, outRight];
+
+  @override
+  int get numChannels => 2;
 
   @override
   List<Inlet> get inlets => [

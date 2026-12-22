@@ -29,7 +29,7 @@ class Bitcrusher({
 
   /// Dry/Wet mix in [0.0, 1.0] (0.0 = 100% dry, 0.5 = 50/50, 1.0 = 100% wet).
   final ControlParam<double> mix = const .value(1.0),
-}) extends AudioNode<BitcrusherProcessor> {
+}) extends AudioNode<BitcrusherProcessor> with MultiChannelOut {
   factory mono({
     required Outlet input,
     ControlParam<double> bitDepth = const .value(8.0),
@@ -60,6 +60,7 @@ class Bitcrusher({
   static const mixInlet = 2;
   static const audioInletOffset = 3;
 
+  @override
   int get numChannels => inputs.length;
 
   @override
@@ -77,8 +78,11 @@ class Bitcrusher({
     (i) => Outlet(node: this, index: i),
   );
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

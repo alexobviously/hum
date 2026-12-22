@@ -19,8 +19,9 @@ class Metronome._({
   required final Mult beatSignal,
   required final Add mix,
   required final Mult level,
-}) {
+}) with MonoOut {
   /// Mono audio output of the metronome click.
+  @override
   Outlet get outlet => level.outlet;
 
   /// Creates a transport-locked [Metronome].

@@ -125,13 +125,15 @@ class MidSideDecode({
   required final Outlet mid,
   required final Outlet side,
   final MidSideScaling scaling = .halved,
-}) extends AudioNode<MidSideDecodeProcessor> {
+}) extends AudioNode<MidSideDecodeProcessor> with StereoOut {
   static const midInlet = 0;
   static const sideInlet = 1;
   static const leftOutlet = 0;
   static const rightOutlet = 1;
 
+  @override
   Outlet get left => outlets[leftOutlet];
+  @override
   Outlet get right => outlets[rightOutlet];
 
   @override

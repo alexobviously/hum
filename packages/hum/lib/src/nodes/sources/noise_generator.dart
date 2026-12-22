@@ -7,7 +7,8 @@ enum NoiseType { white, pink, brown }
 typedef NoiseGeneratorParams = ({NoiseType type});
 
 class NoiseGenerator({final NoiseType type = .white, final int? seed})
-    extends AudioNode<NoiseGeneratorProcessor> {
+    extends AudioNode<NoiseGeneratorProcessor>
+    with MonoOut {
   NoiseGenerator.white({int? seed}) : this(type: .white, seed: seed);
   NoiseGenerator.pink({int? seed}) : this(type: .pink, seed: seed);
   NoiseGenerator.brown({int? seed}) : this(type: .brown, seed: seed);
@@ -18,6 +19,7 @@ class NoiseGenerator({final NoiseType type = .white, final int? seed})
   @override
   List<Outlet> get outlets => [Outlet(node: this, index: 0)];
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

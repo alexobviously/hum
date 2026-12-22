@@ -10,7 +10,7 @@ import 'package:hum/hum.dart';
 /// outlet produces silence.
 class In({
   required final List<int> channels,
-}) extends AudioNode<InProcessor> {
+}) extends AudioNode<InProcessor> with MultiChannelOut {
   /// Reads a single hardware input channel (defaults to channel `0`).
   new mono([int channel = 0]) : this(channels: [channel]);
 
@@ -27,12 +27,15 @@ class In({
   );
 
   /// The first output channel (convenience getter for mono sources).
+  @override
   Outlet get outlet => outlets.first;
 
   /// The left channel outlet (convenience getter for stereo sources).
+  @override
   Outlet get left => outlets[0];
 
   /// The right channel outlet (convenience getter for stereo sources).
+  @override
   Outlet get right => outlets[1];
 
   @override

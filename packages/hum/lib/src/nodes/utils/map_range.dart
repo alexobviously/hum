@@ -19,7 +19,7 @@ class MapRange({
   required final ControlParamValue<double> inHigh,
   required final ControlParamValue<double> outLow,
   required final ControlParamValue<double> outHigh,
-}) extends AudioNode<MapRangeProcessor> {
+}) extends AudioNode<MapRangeProcessor> with MonoOut {
   /// Convenience constructor for remapping a standard bipolar signal `[-1.0, +1.0]`
   /// (e.g. from an oscillator or LFO) to `[outLow, outHigh]`.
   factory bipolar({
@@ -58,6 +58,7 @@ class MapRange({
     Outlet(node: this, index: 0),
   ];
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

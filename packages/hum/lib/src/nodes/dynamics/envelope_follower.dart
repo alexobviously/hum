@@ -42,7 +42,8 @@ class EnvelopeFollower({
   final ControlParam<double> attack = const .value(0.005),
   final ControlParam<double> release = const .value(0.100),
   final EnvelopeDetectionMode mode = .peak,
-}) extends AudioNode<EnvelopeFollowerProcessor> with TelemetryNode<double> {
+}) extends AudioNode<EnvelopeFollowerProcessor>
+    with TelemetryNode<double>, MonoOut {
   /// Creates a mono [EnvelopeFollower] tracking [input].
   factory mono(
     Outlet input, {
@@ -76,7 +77,7 @@ class EnvelopeFollower({
   static const audioInletOffset = 2;
 
   /// Number of input channels tracked by this envelope follower.
-  int get numChannels => channels.length;
+  int get numInputChannels => channels.length;
 
   @override
   List<Inlet> get inlets => [
@@ -90,6 +91,7 @@ class EnvelopeFollower({
   List<Outlet> get outlets => [Outlet(node: this, index: 0)];
 
   /// Unipolar (`>= 0.0`) amplitude CV outlet.
+  @override
   Outlet get outlet => outlets.first;
 
   @override
@@ -116,7 +118,7 @@ class EnvelopeFollower({
 
   @override
   EnvelopeFollowerProcessor createProcessor() => EnvelopeFollowerProcessor(
-    numChannels: numChannels,
+    numChannels: channels.length,
     attack: attack.valueOrNull,
     release: release.valueOrNull,
     mode: mode,

@@ -34,7 +34,7 @@ class Adsr({
   final ControlParam<double> release = const .value(0.3),
   final EnvelopeCurve curve = .exponential,
   final double interpTime = 0.02,
-}) extends AudioNode<AdsrProcessor> {
+}) extends AudioNode<AdsrProcessor> with MonoOut {
   static const gateInlet = 0;
   static const attackInlet = 1;
   static const decayInlet = 2;
@@ -53,6 +53,7 @@ class Adsr({
   @override
   List<Outlet> get outlets => [Outlet(node: this, index: 0)];
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

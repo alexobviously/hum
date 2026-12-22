@@ -13,11 +13,11 @@ import 'package:hum/hum.dart';
 class SubprocessSource({
   required final String executable,
   final List<String> arguments = const [],
-  final int numChannels = 1,
+  @override final int numChannels = 1,
   final WavFormat format = .float32,
   final int sampleRate = 44100,
   final int bufferCapacity = 1048576,
-}) extends AudioNode<SubprocessSourceProcessor> {
+}) extends AudioNode<SubprocessSourceProcessor> with MultiChannelOut {
   /// Creates a source configured to pipe audio from `sox` or `rec`.
   ///
   /// By default, captures audio from the system's default input ([input] = `'-d'`).
@@ -188,12 +188,15 @@ class SubprocessSource({
   );
 
   /// Convenience getter for the primary / mono outlet.
+  @override
   Outlet get outlet => outlets.first;
 
   /// Convenience getter for the left channel outlet.
+  @override
   Outlet get left => outlets[0];
 
   /// Convenience getter for the right channel outlet.
+  @override
   Outlet get right => outlets[1];
 
   /// Convenience getter for all channel outlets.

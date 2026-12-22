@@ -11,7 +11,7 @@ typedef AddParams = ({double? value});
 class Add({
   required final ControlParam<double> value,
   required final List<Outlet> channels,
-}) extends AudioNode<AddProcessor> {
+}) extends AudioNode<AddProcessor> with MultiChannelOut {
   factory mono({
     required ControlParam<double> value,
     required Outlet input,
@@ -38,6 +38,7 @@ class Add({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override
