@@ -78,8 +78,7 @@ class SynthPatch({
     // 2-op audio-rate FM: modulator tracks `freq * fmRatio` with deviation
     // scaled by `freq * fmAmount` (constant modulation index across octaves).
     final fmMod =
-        sine(freq >> gain(state.fmRatio.value)) *
-        (freq >> gain(state.fmAmount.value));
+    sine(freq * state.fmRatio.value) * (freq * state.fmAmount.value);
     final carrierFreq = freq + fmMod;
 
     final oscA = WavetableOscillator(
@@ -89,12 +88,12 @@ class SynthPatch({
     );
     final oscB = WavetableOscillator(
       wavetable: wavetable,
-      frequency: .signal((carrierFreq >> gain(detuneRatio)).outlet),
+      frequency: .signal((carrierFreq * detuneRatio).outlet),
       position: .value(state.oscShape.value),
     );
-    final sub = sine(freq >> gain(0.5)) >> gain(state.subLevel.value);
+    final sub = sine(freq * 0.5) * state.subLevel.value;
 
-    final oscMix = (((oscA.signal + oscB) >> gain(0.55)) + sub) >> clip(1.0);
+    final oscMix = ((oscA.signal + oscB) * 0.55 + sub) >> clip(1.0);
 
     final env = Adsr(
       gate: v.gate,

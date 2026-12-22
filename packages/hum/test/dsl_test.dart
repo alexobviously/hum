@@ -141,6 +141,101 @@ void main() {
       expect(() => sine(440) >> tap<Meter>((_) {}), throwsStateError);
     });
 
+    test(
+      'supports | parallel mix, & channel stacking, -, scalar */, and []',
+      () {
+        // Parallel mix of two chains with zero parens around either chain
+        final mixed = sine(220) >> lpf(800) | saw(110) >> hpf(400);
+        expect(mixed.numChannels, 1);
+
+        // Parallel stage split-and-sum (dry/wet parallel processing)
+        final parallelStage = gain(0.5) | saturate(drive: 3.0) >> gain(0.5);
+        final parallelOut = sine(220) >> parallelStage;
+        expect(parallelOut.numChannels, 1);
+
+        // Channel stacking (&) and channel indexing ([])
+        final binaural = sine(220) & sine(224);
+        expect(binaural.numChannels, 2);
+        final swapped = binaural[1] & binaural[0];
+        expect(swapped.numChannels, 2);
+        expect(swapped.left, binaural.right);
+        expect(swapped.right, binaural.left);
+
+        // Parallel stage channel-split (&)
+        final splitBands = sine(440) >> (lpf(500) & hpf(500));
+        expect(splitBands.numChannels, 2);
+
+        // Unary/binary -, scalar *, scalar /
+        final inverted = -sine(440);
+        final cancelled = sine(440) + inverted;
+        final scaled = (sine(220) * 0.5 - 0.1) / 2;
+        expect(scaled.numChannels, 1);
+
+        final pipeline = compilePipeline(
+          root: (binaural | swapped) >>> out,
+          context: context,
+        ).pipeline!;
+        pipeline.process();
+        expect(pipeline.outputs.length, 2);
+        expect(pipeline.outputs[0].any((s) => s != 0.0), isTrue);
+
+        final cancelPipe = compilePipeline(
+          root: cancelled >>> out,
+          context: context,
+        ).pipeline!;
+        cancelPipe.process();
+        expect(cancelPipe.outputs[0].every((s) => s.abs() < 1e-6), isTrue);
+
+        expect(() => sine(440) / 0, throwsArgumentError);
+      },
+    );
+
+    test('supports | parallel mix, & channel stacking, -, scalar */, and []', () {
+      // Parallel mix of two chains with zero parens around either chain
+      final mixed = sine(220) >> lpf(800) | saw(110) >> hpf(400);
+      expect(mixed.numChannels, 1);
+
+      // Parallel stage split-and-sum (dry/wet parallel processing)
+      final parallelStage = gain(0.5) | saturate(drive: 3.0) >> gain(0.5);
+      final parallelOut = sine(220) >> parallelStage;
+      expect(parallelOut.numChannels, 1);
+
+      // Channel stacking (&) and channel indexing ([])
+      final binaural = sine(220) & sine(224);
+      expect(binaural.numChannels, 2);
+      final swapped = binaural[1] & binaural[0];
+      expect(swapped.numChannels, 2);
+      expect(swapped.left, binaural.right);
+      expect(swapped.right, binaural.left);
+
+      // Parallel stage channel-split (&)
+      final splitBands = sine(440) >> (lpf(500) & hpf(500));
+      expect(splitBands.numChannels, 2);
+
+      // Unary/binary -, scalar *, scalar /
+      final inverted = -sine(440);
+      final cancelled = sine(440) + inverted;
+      final scaled = (sine(220) * 0.5 - 0.1) / 2;
+      expect(scaled.numChannels, 1);
+
+      final pipeline = compilePipeline(
+        root: (binaural | swapped) >>> out,
+        context: context,
+      ).pipeline!;
+      pipeline.process();
+      expect(pipeline.outputs.length, 2);
+      expect(pipeline.outputs[0].any((s) => s != 0.0), isTrue);
+
+      final cancelPipe = compilePipeline(
+        root: cancelled >>> out,
+        context: context,
+      ).pipeline!;
+      cancelPipe.process();
+      expect(cancelPipe.outputs[0].every((s) => s.abs() < 1e-6), isTrue);
+
+      expect(() => sine(440) / 0, throwsArgumentError);
+    });
+
     test('throws clear StateError on channel-count mismatch', () {
       expect(() => sine(440) >> verb(), throwsStateError);
       expect(() => (sine(440) >> pan(0.0)) >> pan(0.5), throwsStateError);
