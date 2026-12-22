@@ -1,3 +1,4 @@
+import 'package:hum/dsl.dart';
 import 'package:hum/hum.dart';
 
 import '../harness.dart';
@@ -36,20 +37,14 @@ void main(List<String> args) => runDemo(
     );
 
     // 3. Noise burst exciter (simulating a plectrum pluck / hammer strike)
-    final noise = NoiseGenerator.white();
     final strikeEnv = Decay.pure(
       trigger: clock.trigger,
       time: const .value(0.008), // Snappy 8ms burst of noise
       curve: .exponential,
     );
-    final exciter = Mult.mono(
-      input: noise.outlet,
-      value: .signal(strikeEnv.outlet),
-    );
+    final exciter = noise() * strikeEnv;
 
-    // 4. Tuned Resonant Comb Filter:
-    // Converts the 8ms noise click into an acoustic plucked string tone.
-    // High feedback (0.97) for ringing sustain, 1-pole damping (0.40) for warm woody decay.
+    // 4. Tuned Resonant Comb Filters (L at base pitch, R detuned +1.2 Hz for stereo width)
     final combL = CombFilter.mono(
       input: exciter.outlet,
       frequency: .signal(pitchSeq.outlet),
@@ -57,12 +52,7 @@ void main(List<String> args) => runDemo(
       damp: const .value(0.40),
       mix: const .value(1.0),
     );
-
-    // Right channel with slight pitch offset (+1.2 Hz) for stereo acoustic body width
-    final pitchR = Add.mono(
-      input: pitchSeq.outlet,
-      value: const .value(1.2),
-    );
+    final pitchR = Add.mono(input: pitchSeq.outlet, value: const .value(1.2));
     final combR = CombFilter.mono(
       input: exciter.outlet,
       frequency: .signal(pitchR.outlet),
@@ -71,16 +61,9 @@ void main(List<String> args) => runDemo(
       mix: const .value(1.0),
     );
 
-    // 5. Subtle Freeverb for acoustic room ambience
-    final reverb = Freeverb.stereo(
-      left: combL.outlet,
-      right: combR.outlet,
-      roomSize: const .value(0.60),
-      damp: const .value(0.35),
-      width: const .value(0.8),
-      mix: const .value(0.25),
-    );
-
-    return Out.stereo(left: reverb.left, right: reverb.right);
+    // 5. Stack L | R into Freeverb for acoustic room ambience
+    return (combL | combR) >>
+        verb(roomSize: 0.60, damp: 0.35, width: 0.8, mix: 0.25) >>>
+        out;
   },
 );

@@ -29,7 +29,7 @@ Stage range(
 );
 
 /// Slew-rate limiter / portamento stage (`time` in seconds per 1.0 unit step;
-/// pass [rise] and [fall] to override symmetrically).
+/// pass [rise] and [fall] to override asymmetrically).
 Stage slew(
   Param time, {
   Param? rise,
