@@ -13,7 +13,7 @@ typedef MinParams = ({double? value});
 class Min({
   required final List<Outlet> channels,
   final ControlParam<double>? value,
-}) extends AudioNode<MinProcessor> {
+}) extends AudioNode<MinProcessor> with MultiChannelOut {
   /// Compares two input outlets sample-by-sample and outputs their minimum.
   factory pair(Outlet a, Outlet b) => Min(channels: [a, b]);
 
@@ -52,8 +52,11 @@ class Min({
       ? List.generate(channels.length, (i) => Outlet(node: this, index: i))
       : [Outlet(node: this, index: 0)];
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

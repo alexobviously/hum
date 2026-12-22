@@ -41,7 +41,7 @@ class Chorus({
   final ControlParam<double> mix = const .value(0.5),
   final double stereoPhase = math.pi * 0.5,
   final double maxDelay = 0.05,
-}) extends AudioNode<ChorusProcessor> {
+}) extends AudioNode<ChorusProcessor> with MultiChannelOut {
   this : assert(maxDelay > 0.0, 'maxDelay must be positive');
 
   int get numOutputs => outputsCount ?? channels.length;
@@ -110,6 +110,7 @@ class Chorus({
     maxDelay: maxDelay,
   );
 
+  @override
   int get numChannels => channels.length;
 
   static const rateInlet = 0;
@@ -137,8 +138,11 @@ class Chorus({
   List<Outlet> get outlets =>
       List.generate(numOutputs, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

@@ -7,7 +7,8 @@ import 'package:hum/hum.dart';
 /// Useful for: phase cancellation, differential signal routing,
 /// mid/side matrixing, and feedback comb filter inversion.
 class Invert({required final List<Outlet> channels})
-    extends AudioNode<InvertProcessor> {
+    extends AudioNode<InvertProcessor>
+    with MultiChannelOut {
   factory mono(Outlet input) => Invert(channels: [input]);
 
   factory stereo(Outlet leftInput, Outlet rightInput) =>
@@ -23,6 +24,7 @@ class Invert({required final List<Outlet> channels})
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

@@ -65,7 +65,7 @@ class Saturator({
   final SaturationMode mode = .tanh,
   final bool dcBlock = false,
   final double interpTime = 0.02,
-}) extends AudioNode<SaturatorProcessor> {
+}) extends AudioNode<SaturatorProcessor> with MultiChannelOut {
   factory mono(
     Outlet input, {
     ControlParam<double> drive = const .value(1.0),
@@ -143,6 +143,7 @@ class Saturator({
   static const mixInlet = 2;
   static const audioInletOffset = 3;
 
+  @override
   int get numChannels => channels.length;
 
   @override
@@ -158,8 +159,11 @@ class Saturator({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

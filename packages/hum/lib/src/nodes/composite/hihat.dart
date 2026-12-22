@@ -20,7 +20,7 @@ import 'package:hum/hum.dart';
 /// The [trigger] doubles as velocity. Any positive value fires the hat, and
 /// the value at the moment of the trigger scales the amplitude until the next
 /// hit.
-class HiHat {
+class HiHat with MonoOut {
   final Sah velocity;
 
   /// Present on [HiHat.noise] instances.
@@ -52,6 +52,7 @@ class HiHat {
     required this.velocityAmp,
   });
 
+  @override
   Outlet get outlet => velocityAmp.outlet;
 
   /// Default constructor creates the classic filtered-noise hi-hat.

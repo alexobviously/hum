@@ -24,7 +24,7 @@ class Sah({
   required final List<Outlet> channels,
   final double threshold = 0.5,
   final TriggerEdge triggerEdge = .rising,
-}) extends AudioNode<SahProcessor> {
+}) extends AudioNode<SahProcessor> with MultiChannelOut {
   static const triggerInlet = 0;
 
   factory mono({
@@ -65,6 +65,7 @@ class Sah({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

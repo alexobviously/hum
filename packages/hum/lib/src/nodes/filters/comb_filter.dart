@@ -33,7 +33,7 @@ class CombFilter({
   final ControlParam<double> damp = const .value(0.0),
   final ControlParam<double> mix = const .value(0.5),
   final double minFrequency = 20.0,
-}) extends AudioNode<CombFilterProcessor> {
+}) extends AudioNode<CombFilterProcessor> with MultiChannelOut {
   this : assert(minFrequency > 0.0, 'minFrequency must be positive');
 
   factory mono({
@@ -69,6 +69,7 @@ class CombFilter({
     minFrequency: minFrequency,
   );
 
+  @override
   int get numChannels => channels.length;
 
   static const frequencyInlet = 0;
@@ -94,8 +95,11 @@ class CombFilter({
   List<Outlet> get outlets =>
       List.generate(numChannels, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

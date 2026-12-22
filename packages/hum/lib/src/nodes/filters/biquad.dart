@@ -134,7 +134,7 @@ class BiquadFilter({
   final BiquadMode mode = .lowpass,
   final double interpTime = 0.02,
   final int updateInterval = 1,
-}) extends AudioNode<BiquadFilterProcessor> {
+}) extends AudioNode<BiquadFilterProcessor> with MultiChannelOut {
   /// `1 / sqrt(2)`: maximally flat (Butterworth) low/high-pass.
   static const double _defaultQ = 0.7071067811865476;
 
@@ -177,6 +177,7 @@ class BiquadFilter({
     updateInterval: updateInterval,
   );
 
+  @override
   int get numChannels => channels.length;
 
   static const frequencyInlet = 0;
@@ -197,8 +198,11 @@ class BiquadFilter({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

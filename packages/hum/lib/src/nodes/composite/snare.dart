@@ -25,7 +25,7 @@ import 'package:hum/hum.dart';
 /// - [noiseCutoff] is the highpass cutoff of the noise, in hertz.
 /// - [bodyLevel] and [noiseLevel] set the balance between the two layers.
 /// - [seed] seeds the noise generator for repeatable output.
-class Snare {
+class Snare with MonoOut {
   final Sah velocity;
   final Decay pitchEnv;
   final Mult pitchSweep;
@@ -60,6 +60,7 @@ class Snare {
     required this.velocityAmp,
   });
 
+  @override
   Outlet get outlet => velocityAmp.outlet;
 
   factory Snare({

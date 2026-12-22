@@ -66,7 +66,8 @@ class Expander({
   final ControlParam<double> release = const .value(0.100),
   final ControlParam<double> knee = const .value(6.0),
   final ControlParam<double> hysteresis = const .value(0.0),
-}) extends AudioNode<ExpanderProcessor> with TelemetryNode<ExpanderReading> {
+}) extends AudioNode<ExpanderProcessor>
+    with TelemetryNode<ExpanderReading>, MultiChannelOut {
   factory mono(
     Outlet input, {
     Outlet? sidechain,
@@ -127,6 +128,7 @@ class Expander({
   static const sidechainInlet = 8;
   static const audioInletOffset = 9;
 
+  @override
   int get numChannels => channels.length;
 
   @override
@@ -148,8 +150,11 @@ class Expander({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

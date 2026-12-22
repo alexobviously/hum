@@ -28,7 +28,7 @@ class VinylNoise({
   final ControlParam<double> density = const .value(25.0),
   final double rpm = 33.333333333333336,
   final int? seed,
-}) extends AudioNode<VinylNoiseProcessor> {
+}) extends AudioNode<VinylNoiseProcessor> with StereoOut {
   VinylNoise.rpm33({
     ControlParam<double> crackle = const .value(0.3),
     ControlParam<double> hiss = const .value(0.15),
@@ -94,9 +94,11 @@ class VinylNoise({
   ];
 
   /// Left channel outlet.
+  @override
   Outlet get left => outlets[0];
 
   /// Right channel outlet.
+  @override
   Outlet get right => outlets[1];
 
   /// Mono outlet (left channel).

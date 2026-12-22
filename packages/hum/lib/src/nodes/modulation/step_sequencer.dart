@@ -40,7 +40,7 @@ class StepSequencer({
   final double threshold = 0.5,
   final StepMode mode = .forward,
   final int? seed,
-}) extends AudioNode<StepSequencerProcessor> with TelemetryNode<int> {
+}) extends AudioNode<StepSequencerProcessor> with TelemetryNode<int>, MonoOut {
   /// Convenience factory taking a plain [List<double>].
   factory fromList({
     required Outlet clock,
@@ -111,6 +111,7 @@ class StepSequencer({
   ];
 
   /// The held value of the current sequence step.
+  @override
   Outlet get outlet => outlets.first;
 
   /// Alias for [outlet].

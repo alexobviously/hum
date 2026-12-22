@@ -15,7 +15,7 @@ class Clamp({
   required final List<Outlet> channels,
   final ControlParam<double>? min,
   final ControlParam<double>? max,
-}) extends AudioNode<ClampProcessor> {
+}) extends AudioNode<ClampProcessor> with MultiChannelOut {
   factory mono(
     Outlet input, {
     ControlParam<double>? min,
@@ -59,6 +59,7 @@ class Clamp({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

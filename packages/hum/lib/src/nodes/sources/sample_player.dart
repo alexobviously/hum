@@ -63,11 +63,12 @@ class SamplePlayer({
   /// buffer's full length).
   final int? loopEnd,
 }) extends AudioNode<SamplePlayerProcessor>
-    with TelemetryNode<SamplePlayerReading> {
+    with TelemetryNode<SamplePlayerReading>, MultiChannelOut {
   static const triggerInlet = 0;
   static const rateInlet = 1;
 
   /// Number of output channels declared by this player.
+  @override
   int get numChannels => buffer.numChannels;
 
   @override
@@ -82,12 +83,15 @@ class SamplePlayer({
   ];
 
   /// Mono output outlet (first channel).
+  @override
   Outlet get outlet => outlets.first;
 
   /// Left output outlet for stereo buffers.
+  @override
   Outlet get left => outlets[0];
 
   /// Right output outlet for stereo buffers.
+  @override
   Outlet get right => outlets[1];
 
   @override

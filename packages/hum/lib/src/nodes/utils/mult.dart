@@ -13,7 +13,7 @@ class Mult({
   required final ControlParam<double> value,
   required final List<Outlet> channels,
   final double interpTime = 0.02,
-}) extends AudioNode<MultProcessor> {
+}) extends AudioNode<MultProcessor> with MultiChannelOut {
   factory mono({
     required ControlParam<double> value,
     required Outlet input,
@@ -46,6 +46,7 @@ class Mult({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override

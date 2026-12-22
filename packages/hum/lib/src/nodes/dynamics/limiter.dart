@@ -41,7 +41,8 @@ class Limiter({
   final ControlParam<double> release = const .value(0.050),
   final ControlParam<double> inputGain = const .value(0.0),
   final double lookahead = 0.005,
-}) extends AudioNode<LimiterProcessor> with TelemetryNode<DynamicsReading> {
+}) extends AudioNode<LimiterProcessor>
+    with TelemetryNode<DynamicsReading>, MultiChannelOut {
   /// Creates a mono [Limiter].
   factory mono(
     Outlet input, {
@@ -79,6 +80,7 @@ class Limiter({
   static const audioInletOffset = 3;
 
   /// Number of audio channels processed by this limiter.
+  @override
   int get numChannels => channels.length;
 
   @override
@@ -96,12 +98,15 @@ class Limiter({
   ];
 
   /// Output outlet for mono usage.
+  @override
   Outlet get outlet => outlets.first;
 
   /// Left output outlet for stereo usage.
+  @override
   Outlet get left => outlets[0];
 
   /// Right output outlet for stereo usage.
+  @override
   Outlet get right => outlets[1];
 
   @override

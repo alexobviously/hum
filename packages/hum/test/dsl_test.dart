@@ -1,0 +1,129 @@
+import 'package:hum/dsl.dart';
+import 'package:hum/hum.dart';
+import 'package:test/test.dart';
+
+void main() {
+  const context = ProcessContext(sampleRate: 44100, vectorSize: 128);
+
+  group('hum/dsl', () {
+    test('pipes mono source through channel-preserving and stereo stages', () {
+      final graph =
+          sine(220) >>
+          lpf(800) >>
+          gain(0.5) >>
+          pan(0.2) >>
+          delay(0.25) >>
+          verb();
+
+      expect(graph.numChannels, 2);
+
+      final pipeline = compilePipeline(
+        root: graph.out,
+        context: context,
+      ).pipeline!;
+      pipeline.process();
+
+      expect(pipeline.outputs.length, 2);
+      final peak = pipeline.outputs[0].fold<double>(
+        0.0,
+        (maxVal, s) => s.abs() > maxVal ? s.abs() : maxVal,
+      );
+      expect(peak, greaterThan(0.0));
+    });
+
+    test('composes reusable Stage chains with >>', () {
+      final warmChain =
+          lpf(2400) >>
+          saturate(drive: 2.0) >>
+          pan(-0.3) >>
+          delay(0.15) >>
+          verb(mix: 0.25);
+
+      final result = saw(110) >> warmChain;
+      expect(result.numChannels, 2);
+
+      final pipeline = compilePipeline(
+        root: out(result),
+        context: context,
+      ).pipeline!;
+      pipeline.process();
+
+      expect(pipeline.outputs.length, 2);
+      expect(pipeline.outputs[0].any((s) => s != 0.0), isTrue);
+      expect(pipeline.outputs[1].any((s) => s != 0.0), isTrue);
+    });
+
+    test('supports +, *, mix, stereo, and mono conversions', () {
+      final chord = mix([sine(220), tri(330), square(440)]);
+      final mod = sine(2.0);
+      final wide = (chord + (noise() >> gain(0.05))) >> stereo();
+      final modulated = wide * mod;
+      final collapsed = modulated >> mono();
+
+      expect(collapsed.numChannels, 1);
+
+      final summedStereo = mix([
+        sine(220) >> pan(-0.5),
+        saw(330) >> pan(0.5),
+      ]);
+      expect(summedStereo.numChannels, 2);
+
+      final pipeline = compilePipeline(
+        root: summedStereo.out,
+        context: context,
+      ).pipeline!;
+      pipeline.process();
+      expect(pipeline.outputs[0].any((s) => s != 0.0), isTrue);
+      expect(pipeline.outputs[1].any((s) => s != 0.0), isTrue);
+    });
+
+    test('interoperates with raw MonoOut, StereoOut, and MultiChannelOut', () {
+      final fromRawMono =
+          SineOscillator(frequency: const .value(440)) >> lpf(1200) >> pan(0.0);
+      expect(fromRawMono.numChannels, 2);
+
+      final fromRawStereo =
+          Swarm(frequency: const .value(110)) >> delay(0.1) >> verb();
+      expect(fromRawStereo.numChannels, 2);
+
+      final fromMulti = Delay.mono(input: sine(220).outlet) >> gain(0.5);
+      expect(fromMulti.numChannels, 1);
+    });
+
+    test('modulates parameters with signals via Param and range()', () {
+      final cutoffLfo = sine(0.5) >> range(300, 2400);
+      final delayLfo = sine(0.2) >> range(0.05, 0.3);
+      final panLfo = sine(0.4);
+
+      final graph =
+          saw(110) >>
+          lpf(cutoffLfo, q: 2.0) >>
+          delay(delayLfo, feedback: 0.4) >>
+          pan(panLfo) >>
+          verb(mix: 0.25);
+
+      expect(graph.numChannels, 2);
+
+      final pipeline = compilePipeline(
+        root: graph.out,
+        context: context,
+      ).pipeline!;
+      pipeline.process();
+
+      expect(pipeline.outputs[0].any((s) => s != 0.0), isTrue);
+      expect(pipeline.outputs[1].any((s) => s != 0.0), isTrue);
+    });
+
+    test('throws clear error on invalid or multi-channel Param', () {
+      expect(() => sine('not a number'), throwsArgumentError);
+      expect(() => lpf(sine(220) >> pan(0.0)), throwsStateError);
+    });
+
+    test('throws clear StateError on channel-count mismatch', () {
+      expect(() => sine(440) >> verb(), throwsStateError);
+      expect(() => (sine(440) >> pan(0.0)) >> pan(0.5), throwsStateError);
+      expect(() => sine(440) + (saw(220) >> pan(0.0)), throwsStateError);
+      expect(() => mix([sine(440), saw(220) >> pan(0.0)]), throwsStateError);
+    });
+  });
+}

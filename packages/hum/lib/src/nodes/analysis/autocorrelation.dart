@@ -31,7 +31,7 @@ class const AutocorrelationReading({
 /// fundamental period [bestLag] and [frequency] on its processor and emitting
 /// [AutocorrelationReading] snapshots via [TelemetryNode].
 class Autocorrelation extends AudioNode<AutocorrelationProcessor>
-    with TelemetryNode<AutocorrelationReading> {
+    with TelemetryNode<AutocorrelationReading>, MonoOut {
   final Outlet input;
   final int windowSize;
   final int hopSize;
@@ -53,6 +53,7 @@ class Autocorrelation extends AudioNode<AutocorrelationProcessor>
   late final List<Outlet> outlets = [Outlet(node: this, index: 0)];
 
   /// Audio passthrough outlet.
+  @override
   Outlet get outlet => outlets[0];
 
   @override

@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:hum/hum.dart';
 
-class StereoSplit extends AudioNode<StereoSplitProcessor> {
+class StereoSplit extends AudioNode<StereoSplitProcessor> with StereoOut {
   final Outlet input;
 
   StereoSplit({required this.input});
@@ -11,7 +11,9 @@ class StereoSplit extends AudioNode<StereoSplitProcessor> {
   static const leftOutlet = 0;
   static const rightOutlet = 1;
 
+  @override
   Outlet get left => outlets[leftOutlet];
+  @override
   Outlet get right => outlets[rightOutlet];
 
   @override

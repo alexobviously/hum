@@ -25,7 +25,7 @@ class Slew({
   final ControlParam<double> rise = const .value(0.0),
   final ControlParam<double> fall = const .value(0.0),
   final double? initialValue,
-}) extends AudioNode<SlewProcessor> {
+}) extends AudioNode<SlewProcessor> with MultiChannelOut {
   static const riseInlet = 0;
   static const fallInlet = 1;
   static const audioInletOffset = 2;
@@ -83,6 +83,7 @@ class Slew({
     fall: .value(fallSamples / sampleRate),
   );
 
+  @override
   int get numChannels => channels.length;
 
   @override
@@ -100,8 +101,11 @@ class Slew({
   List<Outlet> get outlets =>
       List.generate(numChannels, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

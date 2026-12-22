@@ -44,7 +44,8 @@ class Compressor({
   final ControlParam<double> release = const .value(0.100),
   final ControlParam<double> knee = const .value(6.0),
   final ControlParam<double> makeupGain = const .value(0.0),
-}) extends AudioNode<CompressorProcessor> with TelemetryNode<DynamicsReading> {
+}) extends AudioNode<CompressorProcessor>
+    with TelemetryNode<DynamicsReading>, MultiChannelOut {
   factory mono(
     Outlet input, {
     Outlet? sidechain,
@@ -113,6 +114,7 @@ class Compressor({
   static const sidechainInlet = 6;
   static const audioInletOffset = 7;
 
+  @override
   int get numChannels => channels.length;
 
   @override
@@ -132,8 +134,11 @@ class Compressor({
   List<Outlet> get outlets =>
       List.generate(channels.length, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

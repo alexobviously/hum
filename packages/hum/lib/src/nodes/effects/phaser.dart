@@ -56,7 +56,8 @@ class Phaser({
   final Outlet? modulation,
   final double stereoPhase = math.pi * 0.5,
   final double interpTime = 0.02,
-}) extends AudioNode<PhaserProcessor> {
+}) extends AudioNode<PhaserProcessor> with MultiChannelOut {
+  @override
   int get numChannels => channels.length;
   int get numOutputs => outputsCount ?? channels.length;
 
@@ -171,8 +172,11 @@ class Phaser({
   List<Outlet> get outlets =>
       List.generate(numOutputs, (i) => Outlet(node: this, index: i));
 
+  @override
   Outlet get outlet => outlets.first;
+  @override
   Outlet get left => outlets[0];
+  @override
   Outlet get right => outlets[1];
 
   @override

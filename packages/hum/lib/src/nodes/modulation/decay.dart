@@ -43,7 +43,7 @@ class Decay({
   final ControlParam<double> decay = const .value(0.1),
   final ControlParam<double> attack = const .value(0.0),
   final EnvelopeCurve curve = .exponential,
-}) extends AudioNode<DecayProcessor> {
+}) extends AudioNode<DecayProcessor> with MonoOut {
   static const triggerInlet = 0;
   static const decayInlet = 1;
   static const attackInlet = 2;
@@ -70,6 +70,7 @@ class Decay({
   @override
   List<Outlet> get outlets => [Outlet(node: this, index: 0)];
 
+  @override
   Outlet get outlet => outlets.first;
 
   @override
