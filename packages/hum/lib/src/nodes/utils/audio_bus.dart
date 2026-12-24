@@ -19,10 +19,10 @@ class const AudioBus({
   final int channels = 1,
 }) {
   /// Creates a 1-channel mono audio bus identified by [id].
-  const AudioBus.mono(String id) : this(id: id, channels: 1);
+  const new mono(String id) : this(id: id, channels: 1);
 
   /// Creates a 2-channel stereo audio bus identified by [id].
-  const AudioBus.stereo(String id) : this(id: id, channels: 2);
+  const new stereo(String id) : this(id: id, channels: 2);
 
   @override
   bool operator ==(Object other) =>
@@ -156,7 +156,7 @@ class BusSend({
     required Outlet left,
     required Outlet right,
   }) => BusSend(
-    bus: AudioBus.stereo(id),
+    bus: .stereo(id),
     inputs: [left, right],
   );
 
