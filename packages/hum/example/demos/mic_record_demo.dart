@@ -47,8 +47,19 @@ void main(List<String> args) async {
   stdout.writeln('• Duration: $recordDurationSeconds seconds');
   stdout.writeln('----------------------------------------');
 
-  final delay = Delay.mono(
+  final shiftedUp = PitchShifter.mono(
     input: source.outlet,
+    semitones: const .value(5),
+  );
+
+  final shiftedDown = PitchShifter.mono(
+    input: source.outlet,
+    semitones: const .value(-5),
+  );
+
+  final delay = Delay.stereo(
+    leftInput: shiftedUp.outlet,
+    rightInput: shiftedDown.outlet,
     feedback: const .value(0.91),
     damp: const .value(0.1),
   );
@@ -59,7 +70,7 @@ void main(List<String> args) async {
   }
 
   final sink = WavSink.file(
-    channels: [delay.outlet],
+    channels: delay.outlets,
     path: outputFile,
     format: .float32,
   );

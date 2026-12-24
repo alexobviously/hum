@@ -1,3 +1,6 @@
+## 0.1.7
+* New nodes: `PitchShifter` (dual-delay granular).
+
 ## 0.1.6
 * `Transport`: engine timeline system, including all the sorts of stuff you would expect to find in a DAW timeline or similar.
 * `PitchDetector`: moved `hopSize` and `maxFrequency` from `fixedProps` to `dynamicProps` so they update in-place without rebuilding the processor.
