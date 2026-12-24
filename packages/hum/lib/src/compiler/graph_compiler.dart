@@ -138,6 +138,11 @@ List<NodeDiagnostic> validateGraph(Iterable<AudioNode> roots) {
 /// Discovers reachable nodes, validates parameter constraints, sorts topologically
 /// via Kahn's algorithm, and assigns virtual buffer slots. Does not allocate physical
 /// sample buffers or instantiate [AudioProcessor]s.
+///
+/// [taps] are discovered, validated, and scheduled alongside the main graph
+/// without contributing channels to [GraphSnapshot.outputSlots]. Providing only
+/// [taps] (with no [root], [roots], or [targetOutputs]) compiles an
+/// analysis-only graph with zero output channels.
 CompileGraphResult compileGraph({
   AudioNode? root,
   List<AudioNode>? roots,
@@ -247,6 +252,10 @@ CompileGraphResult compileGraph({
 }
 
 /// Compiles a declarative audio graph into an executable [AudioPipeline].
+///
+/// [taps] are discovered, validated, and executed every block without
+/// contributing channels to [AudioPipeline.outputs]. Providing only [taps]
+/// produces an analysis-only pipeline with `numChannels == 0`.
 CompileResult compilePipeline({
   AudioNode? root,
   List<AudioNode>? roots,

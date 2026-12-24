@@ -1,4 +1,5 @@
 ## 0.1.7
+* Added `taps:` parameter to `compileGraph`, `compilePipeline`, `formatGraphAscii`, and `AudioHost.setGraph` for side-tap nodes (meters, analysis probes, sinks) that execute every block without contributing output channels — also enabling analysis-only graphs (`numChannels == 0`).
 * New nodes: `PitchShifter` (dual-delay granular).
 * Some improvements to reduce verbosity/boilerplate in processor code:
   * `SmoothedValue.updateFrom(old, new, time)` helper.

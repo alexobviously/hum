@@ -63,10 +63,16 @@ Signal mix(List<ChannelOut> inputs) {
 /// Meter? m;
 /// final graph = sine(220) >> pan(0.0) >> meter() >> tap<Meter>((n) => m = n) >>> out;
 /// ```
+///
+/// When building graphs with node references instead of a DSL pipe, you can
+/// also attach a [Meter] without splicing it inline via
+/// `setGraph(root: out, taps: [meter])`.
 Stage meter() => Stage.channels((ch) => Meter(inputs: ch));
 
 /// Pass-through [Stage] that invokes [onNode] with the upstream [AudioNode]
 /// of type [T] as a signal flows through a pipe.
+///
+/// This is not related to `AudioHost.setGraph(taps: [...])`.
 Stage tap<T extends AudioNode>(void Function(T node) onNode) => Stage((input) {
   if (input.outlets.isEmpty) {
     throw StateError('tap<$T> cannot inspect an empty signal.');

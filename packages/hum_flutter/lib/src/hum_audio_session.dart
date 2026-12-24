@@ -104,6 +104,9 @@ class HumAudioSession({
   int? get inputHardwareBufferSizeFrames => host.inputHardwareBufferSizeFrames;
 
   /// Compiles, validates, and installs the audio graph on [host].
+  ///
+  /// [taps] are executed every block without contributing output channels
+  /// (useful for side-tap meters, analysis probes, or sinks).
   List<NodeDiagnostic> setGraph({
     AudioNode? root,
     List<AudioNode>? roots,

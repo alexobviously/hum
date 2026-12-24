@@ -21,8 +21,8 @@ class const GraphAsciiOptions({
   final bool showInputRefs = true,
 });
 
-/// Renders an audio graph rooted at [root], [roots], or [targetOutputs] as a
-/// Unicode/ASCII signal-flow diagram.
+/// Renders an audio graph rooted at [root], [roots], [targetOutputs], or [taps]
+/// as a Unicode/ASCII signal-flow diagram.
 ///
 /// Signal flows top-to-bottom from sources (`○`) through processors (`●`) to
 /// terminal outputs (`◆`).

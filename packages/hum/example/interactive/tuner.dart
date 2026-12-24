@@ -117,7 +117,7 @@ void main(List<String> args) async {
   final meter = Meter.mono(input: lpf);
 
   final yin = PitchDetector(
-    input: meter.outlet,
+    input: lpf,
     minRms: (-60).db,
     windowSize: 1024,
     hopSize: 256,
@@ -125,10 +125,9 @@ void main(List<String> args) async {
     maxFrequency: 600.0,
     threshold: 0.15,
   );
-  final autocorrelation = Autocorrelation(input: yin.audio);
-  final out = Out.mono(autocorrelation.outlet);
+  final autocorrelation = Autocorrelation(input: lpf);
 
-  final diagnostics = host.setGraph(root: out);
+  final diagnostics = host.setGraph(taps: [meter, yin, autocorrelation]);
 
   if (diagnostics.isNotEmpty) {
     for (final d in diagnostics) {

@@ -159,6 +159,9 @@ class HumAudioController({
 
   /// Compiles, validates, and swaps the active audio graph in place.
   ///
+  /// [taps] are executed every block without contributing output channels
+  /// (useful for side-tap meters, analysis probes, or sinks).
+  ///
   /// Returns an empty list when no session is currently active.
   List<NodeDiagnostic> setGraph({
     AudioNode? root,

@@ -77,11 +77,12 @@ final filter = SvfFilter(
 
 #### Telemetry
 
-Nodes implementing `TelemetryNode<T>` (such as `Meter` and `StepSequencer`) stream throttled data back from the audio engine to the host. Subscribe via `host.telemetryOf(node)` (exposing both a `.stream` and a `.latest` getter for polling):
+Nodes implementing `TelemetryNode<T>` (such as `Meter` and `StepSequencer`) stream throttled data back from the audio engine to the host. Subscribe via `host.telemetryOf(node)` (exposing both a `.stream` and a `.latest` getter for polling). You can pass analysis/metering nodes via `taps:` so they run without altering the main signal path or adding output channels (or omit `root` entirely for an analysis-only graph with `numChannels == 0`):
 
 ```dart
+final out = Out.stereo(left: reverb.left, right: reverb.right);
 final meter = Meter.stereo(left: reverb.left, right: reverb.right);
-host.setGraph(root: Out.stereo(left: meter.left, right: meter.right));
+host.setGraph(root: out, taps: [meter]);
 
 final levels = host.telemetryOf(meter)!;
 levels.stream.listen((r) => print('Peak: ${r.peakDb.toStringAsFixed(1)} dB'));
@@ -104,10 +105,13 @@ Use an audio host like this:
 ```dart
 final context = ProcessContext(sampleRate: 44100, vectorSize: 64);
 final host = await IsolateAudioHost.spawn(context: context);
-host.setGraph(root: outNode); // also possible: `setGraph(roots: [out1, out2])`.
+host.setGraph(
+  root: outNode, // also possible: `roots: [out1, out2]`
+  taps: [meterNode], // executed every block, excluded from output channels
+);
 ```
 
-The host compiles the graph by mapping the topology from the root(s) provided. To update the graph, simply call `setGraph` again at any time; the host will generate a 'diff' between the old and new graph and update the engine accordingly. 
+The host compiles the graph by mapping the topology from the root(s) and tap(s) provided. `taps` are useful for side-tap meters, analysis probes, and sinks without affecting `numChannels` — passing only `taps` (no `root`/`roots`) produces an analysis-only graph with `numChannels == 0`. To update the graph, simply call `setGraph` again at any time; the host will generate a 'diff' between the old and new graph and update the engine accordingly. 
 
 The engine knows nothing about the nodes. Nodes instantiate an `AudioProcessor` of a type specific to the node, which takes flat input and output buffers. The host compilation step is responsible for determining the necessary order of the buffers according to the topology of the graph. In most cases, you do not even have to think about this, just tell the host what graph and output to use.  
 

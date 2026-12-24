@@ -259,12 +259,12 @@ class Synth({
     final masterL = comp.left.mult(masterGain, interpTime: 0.03);
     final masterR = comp.right.mult(masterGain, interpTime: 0.03);
 
-    final m = meter = Meter.stereo(
+    meter = Meter.stereo(
       left: masterL.outlet,
       right: masterR.outlet,
     );
 
-    return Out.stereo(left: m.left, right: m.right);
+    return Out.stereo(left: masterL.outlet, right: masterR.outlet);
   }
 }
 
@@ -434,7 +434,11 @@ void main(List<String> args) async {
 
   syncSynthParams();
 
-  void updateGraph() => host.setGraph(root: synth.buildGraph());
+  void updateGraph() {
+    final root = synth.buildGraph();
+    host.setGraph(root: root, taps: [?synth.meter]);
+  }
+
   updateGraph();
 
   final meterChannel = host.telemetryOf(synth.meter!);
