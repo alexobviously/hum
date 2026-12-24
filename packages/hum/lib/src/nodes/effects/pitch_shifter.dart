@@ -291,29 +291,6 @@ class PitchShifterProcessor({
     _mixSmoother.updateFrom(oldMix, p.mix, interpTime, min: 0.0, max: 1.0);
   }
 
-  /// Reads a fractional delay using 4-point cubic Hermite (Catmull-Rom)
-  /// interpolation. Requires `delay >= 2.0` and `delay + 2 < buf.length`.
-  @pragma('vm:prefer-inline')
-  double _readHermite(
-    Float32List buf,
-    int mask,
-    int writeIndex,
-    double delay,
-  ) {
-    final int intPart = delay.floor();
-    final double t = delay - intPart;
-    final int i1 = (writeIndex - intPart) & mask;
-    final double y0 = buf[(i1 + 1) & mask];
-    final double y1 = buf[i1];
-    final double y2 = buf[(i1 - 1) & mask];
-    final double y3 = buf[(i1 - 2) & mask];
-
-    final double c1 = 0.5 * (y2 - y0);
-    final double c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
-    final double c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
-    return ((c3 * t + c2) * t + c1) * t + y1;
-  }
-
   @override
   void process(
     ProcessContext context,
@@ -490,8 +467,8 @@ class PitchShifterProcessor({
         final buf = buffers[c];
         final inSample = inputs[audioOffset + c][i];
 
-        final tap0 = _readHermite(buf, mask, writeIndex, delay0);
-        final tap1 = _readHermite(buf, mask, writeIndex, delay1);
+        final tap0 = readDelayHermite(buf, mask, writeIndex, delay0);
+        final tap1 = readDelayHermite(buf, mask, writeIndex, delay1);
         final wet = tap0 * w0 + tap1 * w1;
 
         // 1-pole lowpass damping in feedback path.

@@ -302,14 +302,6 @@ class DelayProcessor({
         delaySamples = 1.0;
       }
 
-      // Fractional sample decomposition
-      // This is important if you don't want zzzzzip sounds
-      final int intPart = delaySamples.floor();
-      final double frac = delaySamples - intPart;
-
-      final int read0 = (writeIndex - intPart) & mask;
-      final int read1 = (read0 - 1) & mask;
-
       // Resolve feedback, damping, and dry/wet gains
       final double fb = fbBuf != null
           ? fbBuf[i].fastClamp(-0.999, 0.999)
@@ -350,9 +342,12 @@ class DelayProcessor({
         final inSample = inputs[audioOffset + c][i];
 
         // Linear interpolation across fractional delay
-        final s0 = buf[read0];
-        final s1 = buf[read1];
-        final delayedSample = s0 + frac * (s1 - s0);
+        final delayedSample = readDelayLinear(
+          buf,
+          mask,
+          writeIndex,
+          delaySamples,
+        );
 
         // 1-pole lowpass filter in feedback path:
         // y[n] = delayedSample + d * (y[n-1] - delayedSample)

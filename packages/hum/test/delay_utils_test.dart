@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:hum/hum.dart';
 import 'package:test/test.dart';
 
@@ -21,6 +23,66 @@ void main() {
       expect(nextPow2(5), equals(8));
       expect(nextPow2(17), equals(32));
       expect(nextPow2(48008), equals(65536));
+    });
+  });
+
+  group('readDelayLinear', () {
+    test('reads integer, fractional, and wrapped indices accurately', () {
+      // Buffer of size 8 (mask = 7); writeIndex = 2 means:
+      // delay 1 -> index 1 (10.0)
+      // delay 2 -> index 0 (20.0)
+      // delay 3 -> index 7 (30.0)  <-- wraps around 0
+      // delay 4 -> index 6 (40.0)
+      final buf = Float32List.fromList([20, 10, 999, 0, 0, 0, 40, 30]);
+      const mask = 7;
+      const writeIndex = 2;
+
+      expect(readDelayLinear(buf, mask, writeIndex, 1.0), closeTo(10.0, 1e-6));
+      expect(readDelayLinear(buf, mask, writeIndex, 2.0), closeTo(20.0, 1e-6));
+      expect(readDelayLinear(buf, mask, writeIndex, 2.5), closeTo(25.0, 1e-6));
+      expect(readDelayLinear(buf, mask, writeIndex, 3.25), closeTo(32.5, 1e-6));
+    });
+  });
+
+  group('readDelayHermite', () {
+    test('matches exact samples at integers and wraps cleanly', () {
+      final buf = Float32List.fromList([2, 1, 999, 0, 0, 5, 4, 3]);
+      const mask = 7;
+      const writeIndex = 2;
+
+      expect(readDelayHermite(buf, mask, writeIndex, 2.0), closeTo(2.0, 1e-6));
+      expect(readDelayHermite(buf, mask, writeIndex, 3.0), closeTo(3.0, 1e-6));
+      expect(readDelayHermite(buf, mask, writeIndex, 4.0), closeTo(4.0, 1e-6));
+    });
+
+    test('reproduces a linear ramp exactly across fractional delays', () {
+      // Sequence written in time order: y(delay) = delay for delays 1..6.
+      final buf = Float32List.fromList([2, 1, 999, 7, 6, 5, 4, 3]);
+      const mask = 7;
+      const writeIndex = 2;
+
+      expect(readDelayHermite(buf, mask, writeIndex, 2.3), closeTo(2.3, 1e-6));
+      expect(
+        readDelayHermite(buf, mask, writeIndex, 2.75),
+        closeTo(2.75, 1e-6),
+      );
+      expect(readDelayHermite(buf, mask, writeIndex, 4.4), closeTo(4.4, 1e-6));
+    });
+
+    test('reproduces a quadratic curve exactly (Catmull-Rom)', () {
+      // y(delay) = delay^2 for delays 1..6.
+      final buf = Float32List.fromList([4, 1, 999, 49, 36, 25, 16, 9]);
+      const mask = 7;
+      const writeIndex = 2;
+
+      expect(
+        readDelayHermite(buf, mask, writeIndex, 2.5),
+        closeTo(6.25, 1e-5),
+      );
+      expect(
+        readDelayHermite(buf, mask, writeIndex, 3.5),
+        closeTo(12.25, 1e-5),
+      );
     });
   });
 }

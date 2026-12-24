@@ -239,13 +239,6 @@ class CombFilterProcessor({
         maxDelaySamples,
       );
 
-      // Fractional sample decomposition
-      final int intPart = delaySamples.floor();
-      final double frac = delaySamples - intPart;
-
-      final int read0 = (writeIndex - intPart) & mask;
-      final int read1 = (read0 - 1) & mask;
-
       final double fb = fbBuf != null
           ? fbBuf[i].fastClamp(-0.9999, 0.9999)
           : constFb;
@@ -268,9 +261,12 @@ class CombFilterProcessor({
         final inSample = inputs[audioOffset + c][i];
 
         // Linear interpolation across fractional delay pointer
-        final s0 = buf[read0];
-        final s1 = buf[read1];
-        final delayedSample = s0 + frac * (s1 - s0);
+        final delayedSample = readDelayLinear(
+          buf,
+          mask,
+          writeIndex,
+          delaySamples,
+        );
 
         // 1-pole lowpass filter in feedback path
         final prevState = _dampStates[c];

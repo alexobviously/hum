@@ -322,16 +322,13 @@ class ChorusProcessor({
         );
 
         // Sub-sample linear interpolation
-        final int intPart = delaySamples.floor();
-        final double frac = delaySamples - intPart;
-
-        final int read0 = (writeIndex - intPart) & mask;
-        final int read1 = (read0 - 1) & mask;
-
         final buf = buffers[c];
-        final double s0 = buf[read0];
-        final double s1 = buf[read1];
-        final double delayedSample = s0 + frac * (s1 - s0);
+        final double delayedSample = readDelayLinear(
+          buf,
+          mask,
+          writeIndex,
+          delaySamples,
+        );
 
         // Write input + feedback into delay buffer
         buf[writeIndex] = inSample + delayedSample * fb;

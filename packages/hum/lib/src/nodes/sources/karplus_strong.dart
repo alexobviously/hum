@@ -359,12 +359,12 @@ class KarplusStrongProcessor({
           1.0,
           maxDelaySamples,
         );
-        final int cInt = combDelay.floor();
-        final double cFrac = combDelay - cInt;
-        final int cRead0 = (excWriteIndex - cInt) & mask;
-        final int cRead1 = (cRead0 - 1) & mask;
-        final double delayedExc =
-            excBuffer[cRead0] + cFrac * (excBuffer[cRead1] - excBuffer[cRead0]);
+        final double delayedExc = readDelayLinear(
+          excBuffer,
+          mask,
+          excWriteIndex,
+          combDelay,
+        );
 
         excitation = 0.5 * (shaped - delayedExc);
         excWriteIndex = (excWriteIndex + 1) & mask;
@@ -399,12 +399,12 @@ class KarplusStrongProcessor({
         effectiveFb = fb * _muteDecayMultiplier(damp, freq);
       }
 
-      final int intPart = delaySamples.floor();
-      final double frac = delaySamples - intPart;
-      final int read0 = (writeIndex - intPart) & mask;
-      final int read1 = (read0 - 1) & mask;
-      final double delayedSample =
-          buffer[read0] + frac * (buffer[read1] - buffer[read0]);
+      final double delayedSample = readDelayLinear(
+        buffer,
+        mask,
+        writeIndex,
+        delaySamples,
+      );
 
       final double lowpassed =
           (1.0 - g) * delayedSample + g * _lastFilterSample;
