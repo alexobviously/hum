@@ -42,14 +42,14 @@ abstract interface class BufferAwareProcessor extends AudioProcessor {
 }
 
 /// Double-buffered channel storage owned by [AudioEngine] or [AudioPipeline]
-/// for an explicit feedback bus.
+/// for a 1-block-delayed [AudioBus].
 ///
-/// [FeedbackReceiveProcessor] reads from [read] while one or more
-/// [FeedbackSendProcessor]s sum into [write]. Swapping at the end of each block
-/// and clearing the new [write] buffer guarantees a deterministic 1-block
+/// [BusReceiveProcessor] reads from [read] while one or more
+/// [BusSendProcessor]s sum into [write]. Swapping at the end of each block and
+/// clearing the new [write] buffer guarantees a deterministic 1-block
 /// (`vectorSize`-sample) delay regardless of scheduling order, with zero heap
 /// allocations.
-class FeedbackBufferPair({
+class BusBufferPair({
   required final int channels,
   required final int vectorSize,
 }) {
@@ -89,16 +89,16 @@ class FeedbackBufferPair({
   }
 }
 
-/// An interface for [AudioProcessor]s that participate in explicit 1-block
-/// feedback loops (such as [FeedbackSendProcessor] and
-/// [FeedbackReceiveProcessor]).
-abstract interface class FeedbackAwareProcessor extends AudioProcessor {
-  /// Unique identifier of the feedback bus this processor accesses.
-  String get feedbackBusId;
+/// An interface for [AudioProcessor]s that read from or sum into named
+/// 1-block-delayed [AudioBus]es (such as [BusSendProcessor] and
+/// [BusReceiveProcessor]).
+abstract interface class BusAwareProcessor extends AudioProcessor {
+  /// Unique identifier of the audio bus this processor accesses.
+  String get busId;
 
-  /// Number of audio channels on the feedback bus.
-  int get feedbackChannels;
+  /// Number of audio channels on the bus.
+  int get busChannels;
 
-  /// Binds the engine- or pipeline-owned [FeedbackBufferPair] to this processor.
-  void bindFeedbackBuffer(FeedbackBufferPair buffer);
+  /// Binds the engine- or pipeline-owned [BusBufferPair] to this processor.
+  void bindBusBuffer(BusBufferPair buffer);
 }

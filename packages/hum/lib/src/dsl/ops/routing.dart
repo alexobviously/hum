@@ -111,32 +111,32 @@ Stage tap<T extends AudioNode>(void Function(T node) onNode) => Stage((input) {
   return input;
 });
 
-/// Reads the previous block from feedback bus [id] into a pipe
-/// ([FeedbackReceive]).
+/// Reads the previous block from audio bus [id] into a pipe ([BusReceive]).
 ///
-/// Pair with [fbOut] using the same [id] for inline or cross-coupled loops:
+/// Pair with [busOut] using the same [id] for shared FX sends, cross-patch
+/// routing, or cross-coupled loops (with a deterministic 1-block delay):
 /// ```dart
-/// final ping = (src + fbIn('pong') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> fbOut('ping');
-/// final pong = (fbIn('ping') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> fbOut('pong');
+/// final ping = (src + busIn('pong') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> busOut('ping');
+/// final pong = (busIn('ping') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> busOut('pong');
 /// ```
-Signal fbIn(String id, {int channels = 1}) => Signal.from(
-  FeedbackReceive(
-    bus: FeedbackBus(id: id, channels: channels),
+Signal busIn(String id, {int channels = 1}) => Signal.from(
+  BusReceive(
+    bus: AudioBus(id: id, channels: channels),
   ),
 );
 
-/// Pass-through stage writing to feedback bus [id] ([FeedbackSend]).
+/// Pass-through stage summing onto audio bus [id] ([BusSend]).
 ///
 /// Channel count is inferred automatically from the incoming signal.
-Stage fbOut(String id) => Stage.channels(
-  (ch) => FeedbackSend(
-    bus: FeedbackBus(id: id, channels: ch.length),
+Stage busOut(String id) => Stage.channels(
+  (ch) => BusSend(
+    bus: AudioBus(id: id, channels: ch.length),
     inputs: ch,
   ),
 );
 
-/// Builds an explicit 1-block feedback loop on [bus] using [FeedbackReceive]
-/// and a pass-through [FeedbackSend].
+/// Builds an explicit 1-block feedback loop on [bus] using [BusReceive]
+/// and a pass-through [BusSend].
 ///
 /// Gives full control over where [fb] is mixed into the loop:
 /// ```dart
@@ -145,10 +145,10 @@ Stage fbOut(String id) => Stage.channels(
 /// );
 /// ```
 Signal feedbackLoop(
-  FeedbackBus bus,
+  AudioBus bus,
   Signal Function(Signal fb) build,
 ) => Signal.from(
-  FeedbackSend.loop(
+  BusSend.loop(
     bus: bus,
     build: (fb) => build(fb.signal).outlets,
   ),
@@ -165,9 +165,9 @@ Signal feedbackLoop(
 /// );
 /// ```
 ///
-/// Multiple [feedback] stages targeting the same [FeedbackBus.id] sum their
+/// Multiple [feedback] stages targeting the same [AudioBus.id] sum their
 /// sends together on that bus.
-Stage feedback(FeedbackBus bus, Param amount, Stage body) {
+Stage feedback(AudioBus bus, Param amount, Stage body) {
   final amountParam = Stage.param(amount, 'amount');
   return Stage(
     (input) => feedbackLoop(

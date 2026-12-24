@@ -82,21 +82,21 @@ class const GraphSnapshot({
     final emptyBuffer = Float32List(context.vectorSize);
 
     final pipelineSteps = <RenderStep>[];
-    final feedbackBuses = <String, FeedbackBufferPair>{};
+    final buses = <String, BusBufferPair>{};
     for (final step in steps) {
       final processor = step.node.createProcessor();
       if (buffers != null && processor is BufferAwareProcessor) {
         processor.bindBuffers((id) => buffers[id]);
       }
-      if (processor case final FeedbackAwareProcessor p) {
-        final pair = feedbackBuses.putIfAbsent(
-          p.feedbackBusId,
-          () => FeedbackBufferPair(
-            channels: p.feedbackChannels,
+      if (processor case final BusAwareProcessor p) {
+        final pair = buses.putIfAbsent(
+          p.busId,
+          () => BusBufferPair(
+            channels: p.busChannels,
             vectorSize: context.vectorSize,
           ),
         );
-        p.bindFeedbackBuffer(pair);
+        p.bindBusBuffer(pair);
       }
       final inputs = [
         for (final slot in step.inputSlots)
@@ -123,9 +123,7 @@ class const GraphSnapshot({
       context: context.epoch > 0 ? context : context.withEpoch(1),
       steps: pipelineSteps,
       outputs: pipelineOutputs,
-      feedbackBuses: feedbackBuses.isEmpty
-          ? const []
-          : feedbackBuses.values.toList(growable: false),
+      buses: buses.isEmpty ? const [] : buses.values.toList(growable: false),
     );
   }
 }

@@ -52,14 +52,14 @@ class _ImpulseProcessor implements AudioProcessor {
 void main() {
   const context = ProcessContext(sampleRate: 48000, vectorSize: 16);
 
-  group('FeedbackSend / FeedbackReceive', () {
+  group('AudioBus / BusSend / BusReceive', () {
     test('introduces an exact 1-block delay via AudioPipeline', () {
-      const bus = FeedbackBus.mono('delay1');
+      const bus = AudioBus.mono('delay1');
       final impulse = _ImpulseNode();
-      final recv = FeedbackReceive(bus: bus);
+      final recv = BusReceive(bus: bus);
       final fbGain = Mult.mono(input: recv.outlet, value: const .value(0.5));
       final sum = Sum(inputs: [impulse.outlet, fbGain.outlet]);
-      final send = FeedbackSend(bus: bus, inputs: [sum.outlet]);
+      final send = BusSend(bus: bus, inputs: [sum.outlet]);
       final out = Out.mono(send.outlet);
 
       final pipeline = compilePipeline(root: out, context: context).pipeline!;
@@ -81,10 +81,10 @@ void main() {
     });
 
     test('works as a side-branch via taps without changing numChannels', () {
-      const bus = FeedbackBus.mono('tap_fb');
+      const bus = AudioBus.mono('tap_fb');
       final impulse = _ImpulseNode();
-      final recv = FeedbackReceive(bus: bus);
-      final send = FeedbackSend(bus: bus, inputs: [impulse.outlet]);
+      final recv = BusReceive(bus: bus);
+      final send = BusSend(bus: bus, inputs: [impulse.outlet]);
       // Output reads only recv; send is discovered solely via taps.
       final out = Out.mono(recv.outlet);
 
@@ -102,9 +102,9 @@ void main() {
       expect(host.outputs[0][0], equals(0.0));
     });
 
-    test('FeedbackSend.loop builds a reachable loop without taps', () {
+    test('BusSend.loop builds a reachable loop without taps', () {
       final impulse = _ImpulseNode();
-      final loop = FeedbackSend.loop(
+      final loop = BusSend.loop(
         bus: const .mono('loop_helper'),
         build: (fb) => [
           Sum(
@@ -131,15 +131,15 @@ void main() {
     });
 
     test('supports cross-coupled stereo ping-pong buses without cycles', () {
-      const busA = FeedbackBus.mono('ping');
-      const busB = FeedbackBus.mono('pong');
+      const busA = AudioBus.mono('ping');
+      const busB = AudioBus.mono('pong');
 
       final impulse = _ImpulseNode();
-      final recvA = FeedbackReceive(bus: busA);
-      final recvB = FeedbackReceive(bus: busB);
+      final recvA = BusReceive(bus: busA);
+      final recvB = BusReceive(bus: busB);
 
       // A injects impulse + half of B; B takes half of A.
-      final sendA = FeedbackSend(
+      final sendA = BusSend(
         bus: busA,
         inputs: [
           Sum(
@@ -150,7 +150,7 @@ void main() {
           ).outlet,
         ],
       );
-      final sendB = FeedbackSend(
+      final sendB = BusSend(
         bus: busB,
         inputs: [
           Mult.mono(input: recvA.outlet, value: const .value(0.5)).outlet,
@@ -177,16 +177,16 @@ void main() {
     });
 
     test('preserves tail across GraphDiff updates and clears on send removal', () {
-      const bus = FeedbackBus.mono('persist');
+      const bus = AudioBus.mono('persist');
       final impulse = _ImpulseNode();
-      final recv = FeedbackReceive(bus: bus);
+      final recv = BusReceive(bus: bus);
       final gain = Mult.mono(
         input: recv.outlet,
         value: const .value(0.8),
         interpTime: 0.0,
       );
       final sum = Sum(inputs: [impulse.outlet, gain.outlet]);
-      final send = FeedbackSend(bus: bus, inputs: [sum.outlet]);
+      final send = BusSend(bus: bus, inputs: [sum.outlet]);
       final out = Out.mono(send.outlet);
 
       final host = SyncAudioHost(context: context);
@@ -202,7 +202,7 @@ void main() {
         interpTime: 0.0,
       );
       final updatedSum = Sum(inputs: [impulse.outlet, updatedGain.outlet]);
-      final updatedSend = FeedbackSend(bus: bus, inputs: [updatedSum.outlet]);
+      final updatedSend = BusSend(bus: bus, inputs: [updatedSum.outlet]);
       expect(host.setGraph(root: Out.mono(updatedSend.outlet)), isEmpty);
 
       host.process(); // Block 1: reads 1.0 from preserved bus * 0.5
@@ -214,8 +214,8 @@ void main() {
       expect(host.outputs[0][0], equals(0.0));
     });
 
-    test('sums multiple FeedbackSend nodes targeting the same bus', () {
-      const bus = FeedbackBus.mono('summed');
+    test('sums multiple BusSend nodes targeting the same bus', () {
+      const bus = AudioBus.mono('summed');
       final impA = _ImpulseNode();
       final impB = _ImpulseNode();
       final scaledB = Mult.mono(
@@ -223,9 +223,9 @@ void main() {
         value: const .value(0.5),
         interpTime: 0.0,
       );
-      final sendA = FeedbackSend(bus: bus, inputs: [impA.outlet]);
-      final sendB = FeedbackSend(bus: bus, inputs: [scaledB.outlet]);
-      final recv = FeedbackReceive(bus: bus);
+      final sendA = BusSend(bus: bus, inputs: [impA.outlet]);
+      final sendB = BusSend(bus: bus, inputs: [scaledB.outlet]);
+      final recv = BusReceive(bus: bus);
       final out = Out(channels: [sendA.outlet, sendB.outlet, recv.outlet]);
 
       final host = SyncAudioHost(context: context);
@@ -250,8 +250,8 @@ void main() {
 
     test('validates channel mismatches across a shared bus', () {
       final imp = _ImpulseNode();
-      final recvStereo = FeedbackReceive.stereo('mismatch');
-      final sendMono = FeedbackSend.mono(id: 'mismatch', input: imp.outlet);
+      final recvStereo = BusReceive.stereo('mismatch');
+      final sendMono = BusSend.mono(id: 'mismatch', input: imp.outlet);
       final mismatchResult = compileGraph(
         root: Out.mono(sendMono.outlet),
         taps: [recvStereo],
@@ -264,8 +264,8 @@ void main() {
         isTrue,
       );
 
-      final badInputs = FeedbackSend(
-        bus: const FeedbackBus.stereo('bad'),
+      final badInputs = BusSend(
+        bus: const AudioBus.stereo('bad'),
         inputs: [imp.outlet],
       );
       expect(compileGraph(root: badInputs).isFailure, isTrue);
@@ -275,7 +275,7 @@ void main() {
       final host = await IsolateAudioHost.spawn(context: context);
       try {
         final impulse = _ImpulseNode();
-        final loop = FeedbackSend.loop(
+        final loop = BusSend.loop(
           bus: const .mono('iso_fb'),
           build: (fb) => [
             Sum(

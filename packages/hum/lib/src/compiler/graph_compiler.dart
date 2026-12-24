@@ -173,18 +173,18 @@ CompileGraphResult compileGraph({
         NodeDiagnostic(node: node, errors: node.errors),
   ];
 
-  // Validate feedback bus channel consistency across nodes sharing a bus ID.
-  final feedbackBusChannels = <String, int>{};
+  // Validate audio bus channel consistency across nodes sharing a bus ID.
+  final busChannels = <String, int>{};
 
   for (final node in discovered) {
-    final FeedbackBus? bus = switch (node) {
-      FeedbackSend(:final bus) => bus,
-      FeedbackReceive(:final bus) => bus,
+    final AudioBus? bus = switch (node) {
+      BusSend(:final bus) => bus,
+      BusReceive(:final bus) => bus,
       _ => null,
     };
     if (bus == null || bus.id.isEmpty || bus.channels <= 0) continue;
 
-    final expectedChannels = feedbackBusChannels.putIfAbsent(
+    final expectedChannels = busChannels.putIfAbsent(
       bus.id,
       () => bus.channels,
     );
