@@ -713,6 +713,7 @@ class IsolateAudioHost._({
     AudioNode? root,
     List<AudioNode>? roots,
     List<Outlet>? targetOutputs,
+    List<AudioNode>? taps,
   }) {
     if (_isDisposed) {
       throw StateError('Cannot setGraph on a disposed AudioHost.');
@@ -722,6 +723,7 @@ class IsolateAudioHost._({
       root: root,
       roots: roots,
       targetOutputs: targetOutputs,
+      taps: taps,
     );
 
     if (result.isFailure) {

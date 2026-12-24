@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:hum/hum.dart';
 import 'package:test/test.dart';
 
@@ -201,5 +203,83 @@ void main() {
         }
       },
     );
+  });
+
+  group('Side-tap roots (taps)', () {
+    test(
+      'compileGraph schedules taps without adding them to outputSlots',
+      () {
+        final osc = SineOscillator(frequency: const .value(440));
+        final out = Out.stereo(left: osc.outlet, right: osc.outlet);
+        final meter = Meter.stereo(left: osc.outlet, right: osc.outlet);
+
+        final withRoots = compileGraph(roots: [out, meter]).snapshot!;
+        expect(withRoots.outputSlots.length, equals(4));
+
+        final withTaps = compileGraph(root: out, taps: [meter]).snapshot!;
+        expect(withTaps.nodes, containsAll([osc, out, meter]));
+        expect(withTaps.outputSlots.length, equals(2));
+
+        final withRootsAndTaps = compileGraph(
+          roots: [out],
+          taps: [meter],
+        ).snapshot!;
+        expect(withRootsAndTaps.nodes, containsAll([osc, out, meter]));
+        expect(withRootsAndTaps.outputSlots.length, equals(2));
+      },
+    );
+
+    test(
+      'compileGraph discovers upstream dependencies of taps and validates them',
+      () {
+        final osc = SineOscillator(frequency: const .value(440));
+        final branchGain = Mult.mono(
+          input: osc.outlet,
+          value: const .value(0.5),
+        );
+        final branchMeter = Meter.mono(input: branchGain.outlet);
+        final out = Out.mono(osc.outlet);
+
+        final snapshot = compileGraph(root: out, taps: [branchMeter]).snapshot!;
+        expect(
+          snapshot.nodes,
+          containsAll([osc, out, branchGain, branchMeter]),
+        );
+        expect(snapshot.outputSlots.length, equals(1));
+
+        final badTap = Sum(inputs: const []);
+        final failed = compileGraph(root: out, taps: [badTap]);
+        expect(failed.isFailure, isTrue);
+        expect(failed.diagnostics.single.node, same(badTap));
+      },
+    );
+
+    test(
+      'compilePipeline supports analysis-only graphs with only taps',
+      () {
+        const context = ProcessContext(sampleRate: 48000, vectorSize: 64);
+        final osc = SineOscillator(frequency: const .value(440));
+        final meter = Meter.mono(input: osc.outlet);
+
+        final pipeline = compilePipeline(
+          taps: [meter],
+          context: context,
+        ).pipeline!;
+        expect(pipeline.numChannels, equals(0));
+        expect(pipeline.steps.length, equals(2));
+
+        pipeline.process();
+        final telemetry = Float32List(2);
+        expect(
+          pipeline.processorOf(meter).writeTelemetry(telemetry, 0),
+          isTrue,
+        );
+        expect(telemetry[0], greaterThan(0.0));
+      },
+    );
+
+    test('compileGraph throws when only empty taps are provided', () {
+      expect(() => compileGraph(taps: const []), throwsArgumentError);
+    });
   });
 }

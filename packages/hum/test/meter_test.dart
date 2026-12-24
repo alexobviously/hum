@@ -140,6 +140,36 @@ void main() {
       },
     );
 
+    test(
+      'works as a side-tap via setGraph(root: out, taps: [meter]) without changing numChannels',
+      () async {
+        const context = ProcessContext(sampleRate: 48000, vectorSize: 64);
+        final host = SyncAudioHost(
+          context: context,
+          telemetryInterval: const Duration(milliseconds: 10),
+        );
+
+        final osc = SineOscillator(frequency: const .value(440.0));
+        final out = Out.mono(osc.outlet);
+        final tap = Meter.mono(input: osc.outlet);
+
+        expect(host.setGraph(root: out, taps: [tap]), isEmpty);
+        expect(host.numChannels, equals(1));
+        final channel = host.telemetryOf(tap)!;
+
+        await host.renderBlocks(40);
+        expect(channel.latest, isNotNull);
+        expect(channel.latest!.peak, closeTo(1.0, 0.02));
+
+        // Unplug the side-tap without rewiring `osc -> out`.
+        expect(host.setGraph(root: out), isEmpty);
+        await Future<void>.delayed(Duration.zero);
+        expect(channel.isClosed, isTrue);
+
+        await host.dispose();
+      },
+    );
+
     test('streams MeterReading across IsolateAudioHost', () async {
       const context = ProcessContext(sampleRate: 48000, vectorSize: 64);
       final host = await IsolateAudioHost.spawn(

@@ -164,6 +164,7 @@ class HumAudioController({
     AudioNode? root,
     List<AudioNode>? roots,
     List<Outlet>? targetOutputs,
+    List<AudioNode>? taps,
   }) {
     final active = _session;
     if (active == null || active.isDisposed) return const [];
@@ -171,6 +172,7 @@ class HumAudioController({
       root: root,
       roots: roots,
       targetOutputs: targetOutputs,
+      taps: taps,
     );
   }
 

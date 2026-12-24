@@ -127,11 +127,13 @@ class SyncAudioHost({
     AudioNode? root,
     List<AudioNode>? roots,
     List<Outlet>? targetOutputs,
+    List<AudioNode>? taps,
   }) {
     final result = compileGraph(
       root: root,
       roots: roots,
       targetOutputs: targetOutputs,
+      taps: taps,
     );
 
     if (result.isFailure) {

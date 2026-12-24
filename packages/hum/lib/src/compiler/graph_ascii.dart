@@ -30,6 +30,7 @@ String formatGraphAscii({
   AudioNode? root,
   List<AudioNode>? roots,
   List<Outlet>? targetOutputs,
+  List<AudioNode>? taps,
   GraphSnapshot? snapshot,
   String? title,
   GraphAsciiOptions options = const GraphAsciiOptions(),
@@ -42,6 +43,7 @@ String formatGraphAscii({
       root: root,
       roots: roots,
       targetOutputs: targetOutputs,
+      taps: taps,
     );
     if (result.isFailure || result.snapshot == null) {
       final buffer = StringBuffer()..writeln('Graph compilation failed:');

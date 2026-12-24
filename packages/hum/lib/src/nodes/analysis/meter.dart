@@ -76,7 +76,7 @@ class const MeterReading(final List<ChannelLevel> channels) {
 /// and RMS telemetry via [TelemetryNode].
 ///
 /// Can be spliced inline (`reverb -> meter -> out`) with a single graph root,
-/// or attached as a side-tap via `setGraph(roots: [out, meter])`.
+/// or attached as a side-tap via `setGraph(root: out, taps: [meter])`.
 class Meter({
   required final List<Outlet> inputs,
 }) extends AudioNode<MeterProcessor>

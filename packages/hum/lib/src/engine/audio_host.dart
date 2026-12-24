@@ -74,11 +74,16 @@ abstract class const AudioHost() {
   /// Diffs the new graph against [currentSnapshot] and applies the resulting
   /// [GraphDiff] to the audio engine.
   ///
+  /// [taps] are discovered, validated, and executed every block alongside the
+  /// main graph without contributing channels to the host's output buffers
+  /// (useful for side-tap meters, analysis probes, or sinks).
+  ///
   /// Returns a list of [NodeDiagnostic]s if validation fails (empty if successful).
   List<NodeDiagnostic> setGraph({
     AudioNode? root,
     List<AudioNode>? roots,
     List<Outlet>? targetOutputs,
+    List<AudioNode>? taps,
   });
 
   /// Fast-path in-place parameter update for [node] (bypasses full graph diffing).

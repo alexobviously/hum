@@ -108,12 +108,14 @@ class HumAudioSession({
     AudioNode? root,
     List<AudioNode>? roots,
     List<Outlet>? targetOutputs,
+    List<AudioNode>? taps,
   }) {
     _checkNotDisposed();
     return host.setGraph(
       root: root,
       roots: roots,
       targetOutputs: targetOutputs,
+      taps: taps,
     );
   }
 

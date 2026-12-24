@@ -142,17 +142,19 @@ CompileGraphResult compileGraph({
   AudioNode? root,
   List<AudioNode>? roots,
   List<Outlet>? targetOutputs,
+  List<AudioNode>? taps,
   bool reuseBuffers = true,
 }) {
   final resolvedRoots = <AudioNode>{
     ?root,
     ...?roots,
+    ...?taps,
     if (targetOutputs != null) ...targetOutputs.map((p) => p.node),
   };
 
   if (resolvedRoots.isEmpty) {
     throw ArgumentError(
-      'At least one root node or targetOutput must be provided.',
+      'At least one root node, tap, or targetOutput must be provided.',
     );
   }
 
@@ -182,10 +184,11 @@ CompileGraphResult compileGraph({
     AudioNode(:final inlets) => [for (final i in inlets) ?i.source],
   };
 
-  final finalOutputPorts = switch ((targetOutputs, root)) {
-    (final targets?, _) => targets,
-    (_, final root?) => extractOutputs(root),
-    _ => [for (final r in resolvedRoots) ...extractOutputs(r)],
+  final finalOutputPorts = switch ((targetOutputs, root, roots)) {
+    (final targets?, _, _) => targets,
+    (_, final root?, _) => extractOutputs(root),
+    (_, _, final roots?) => [for (final r in roots) ...extractOutputs(r)],
+    _ => const <Outlet>[], // analysis-only graph with taps and no roots
   };
 
   // 5. Virtual buffer slot allocation (graph coloring when reuseBuffers is true)
@@ -248,6 +251,7 @@ CompileResult compilePipeline({
   AudioNode? root,
   List<AudioNode>? roots,
   List<Outlet>? targetOutputs,
+  List<AudioNode>? taps,
   required ProcessContext context,
   Map<BufferId, AudioBuffer>? buffers,
   bool reuseBuffers = true,
@@ -256,6 +260,7 @@ CompileResult compilePipeline({
     root: root,
     roots: roots,
     targetOutputs: targetOutputs,
+    taps: taps,
     reuseBuffers: reuseBuffers,
   );
 
