@@ -4,7 +4,7 @@ import 'package:hum/hum.dart';
 import '../harness.dart';
 
 /// Demonstrates explicit 1-block feedback loops with both [feedback] (stage)
-/// and [busIn] / [busOut] (named cross-coupled buses):
+/// and [receive] / [send] (named cross-coupled buses):
 void main(List<String> args) => runDemo(
   name: 'feedback_demo',
   tempo: const Tempo(104),
@@ -75,16 +75,16 @@ void main(List<String> args) => runDemo(
     final bell = (tri(bellPitch) + sine(bellPitch * 2) * 0.35) * bellEnv.outlet;
 
     final ping =
-        (bell * 0.5 + busIn('pong') * 0.8) >>
+        (bell * 0.5 + receive('pong') * 0.8) >>
         delay(tempo.dottedEighth, feedback: 0.0, mix: 1.0) >>
         lpf(3800) >>
-        busOut('ping');
+        send('ping');
 
     final pong =
-        (busIn('ping') * 0.8) >>
+        (receive('ping') * 0.8) >>
         delay(tempo.dottedEighth, feedback: 0.0, mix: 1.0) >>
         lpf(2800) >>
-        busOut('pong');
+        send('pong');
 
     final pingPong = (ping | pong) >> width(0.6);
 

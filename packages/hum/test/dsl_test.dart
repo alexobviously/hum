@@ -224,10 +224,10 @@ void main() {
       expect(pipeline.outputs[0][1].abs(), greaterThan(0.0));
     });
 
-    test('supports busIn and busOut for cross-coupled ping-pong feedback', () {
+    test('supports receive and send for cross-coupled ping-pong feedback', () {
       const fbContext = ProcessContext(sampleRate: 48000, vectorSize: 16);
-      final ping = (sine(440) + busIn('pong') * 0.5) >> busOut('ping');
-      final pong = (busIn('ping') * 0.5) >> busOut('pong');
+      final ping = (sine(440) + receive('pong') * 0.5) >> send('ping');
+      final pong = (receive('ping') * 0.5) >> send('pong');
       final compiled = compilePipeline(
         root: (ping | pong) >>> out,
         context: fbContext,

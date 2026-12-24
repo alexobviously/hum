@@ -113,13 +113,13 @@ Stage tap<T extends AudioNode>(void Function(T node) onNode) => Stage((input) {
 
 /// Reads the previous block from audio bus [id] into a pipe ([BusReceive]).
 ///
-/// Pair with [busOut] using the same [id] for shared FX sends, cross-patch
+/// Pair with [send] using the same [id] for shared FX sends, cross-patch
 /// routing, or cross-coupled loops (with a deterministic 1-block delay):
 /// ```dart
-/// final ping = (src + busIn('pong') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> busOut('ping');
-/// final pong = (busIn('ping') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> busOut('pong');
+/// final ping = (src + receive('pong') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> send('ping');
+/// final pong = (receive('ping') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> send('pong');
 /// ```
-Signal busIn(String id, {int channels = 1}) => Signal.from(
+Signal receive(String id, {int channels = 1}) => Signal.from(
   BusReceive(
     bus: AudioBus(id: id, channels: channels),
   ),
@@ -128,7 +128,7 @@ Signal busIn(String id, {int channels = 1}) => Signal.from(
 /// Pass-through stage summing onto audio bus [id] ([BusSend]).
 ///
 /// Channel count is inferred automatically from the incoming signal.
-Stage busOut(String id) => Stage.channels(
+Stage send(String id) => Stage.channels(
   (ch) => BusSend(
     bus: AudioBus(id: id, channels: ch.length),
     inputs: ch,
