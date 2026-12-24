@@ -243,10 +243,7 @@ class PitchShifterProcessor({
     // Power-of-two ring buffer covering maxWindowSize + minimum read offset
     // + margin for 4-point cubic Hermite interpolation neighbors.
     final needed = (maxWindowSize * sampleRate).ceil() + 8;
-    int size = 1;
-    while (size < needed) {
-      size <<= 1;
-    }
+    final size = nextPow2(needed);
     _bufferMask = size - 1;
     _writeIndex = 0;
     _phase = 0.5;

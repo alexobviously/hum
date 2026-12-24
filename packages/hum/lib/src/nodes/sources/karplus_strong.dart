@@ -151,10 +151,7 @@ class KarplusStrongProcessor({
 
     // Cover down to _minFreq with headroom for fractional interpolation.
     final needed = (sampleRate / _minFreq).ceil() + 8;
-    int size = 1;
-    while (size < needed) {
-      size <<= 1;
-    }
+    final size = nextPow2(needed);
     _bufferMask = size - 1;
     _buffer = Float32List(size);
     _excitationBuffer = Float32List(size);

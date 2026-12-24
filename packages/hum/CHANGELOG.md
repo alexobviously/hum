@@ -2,6 +2,7 @@
 * New nodes: `PitchShifter` (dual-delay granular).
 * Some improvements to reduce verbosity/boilerplate in processor code:
   * `SmoothedValue.updateFrom(old, new, time)` helper.
+  * `delay_utils.dart`: `nextPow2()` helper.
 
 ## 0.1.6
 * `Transport`: engine timeline system, including all the sorts of stuff you would expect to find in a DAW timeline or similar.

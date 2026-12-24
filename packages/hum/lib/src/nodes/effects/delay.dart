@@ -165,10 +165,7 @@ class DelayProcessor({
 
     // Allocate power-of-two ring buffer to cover maxDelay
     final needed = (maxDelay * sampleRate).ceil() + 4;
-    int size = 1;
-    while (size < needed) {
-      size <<= 1;
-    }
+    final size = nextPow2(needed);
     _bufferMask = size - 1;
     _writeIndex = 0;
     _buffers = List.generate(numChannels, (_) => Float32List(size));

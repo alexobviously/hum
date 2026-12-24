@@ -204,10 +204,7 @@ class ChorusProcessor({
     _sampleRate = sampleRate;
 
     final needed = (maxDelay * sampleRate).ceil() + 4;
-    int size = 1;
-    while (size < needed) {
-      size <<= 1;
-    }
+    final size = nextPow2(needed);
     _bufferMask = size - 1;
     _writeIndex = 0;
     _buffers = List.generate(numOutputs, (_) => Float32List(size));
