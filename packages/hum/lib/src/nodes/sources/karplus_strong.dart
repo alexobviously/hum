@@ -175,23 +175,20 @@ class KarplusStrongProcessor({
     damping = p.damping;
     interpTime = p.interpTime;
 
-    if (p.feedback != null) {
-      final clampedFb = p.feedback!.fastClamp(0.0, 0.9999);
-      if (oldFb == null || interpTime <= 0.0) {
-        _fbSmoother.snapTo(clampedFb);
-      } else {
-        _fbSmoother.setTarget(clampedFb);
-      }
-    }
-
-    if (p.damping != null) {
-      final clampedDamp = p.damping!.fastClamp(0.0, 1.0);
-      if (oldDamping == null || interpTime <= 0.0) {
-        _dampingSmoother.snapTo(clampedDamp);
-      } else {
-        _dampingSmoother.setTarget(clampedDamp);
-      }
-    }
+    _fbSmoother.updateFrom(
+      oldFb,
+      p.feedback,
+      interpTime,
+      min: 0.0,
+      max: 0.9999,
+    );
+    _dampingSmoother.updateFrom(
+      oldDamping,
+      p.damping,
+      interpTime,
+      min: 0.0,
+      max: 1.0,
+    );
   }
 
   /// Xorshift PRNG. See [NoiseGenerator].

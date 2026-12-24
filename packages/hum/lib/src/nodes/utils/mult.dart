@@ -107,13 +107,7 @@ class MultProcessor implements AudioProcessor {
     value = p.value;
     interpTime = p.interpTime;
 
-    if (p.value != null) {
-      if (oldValue == null || interpTime <= 0.0) {
-        _smoother.snapTo(p.value!);
-      } else {
-        _smoother.setTarget(p.value!);
-      }
-    }
+    _smoother.updateFrom(oldValue, p.value, interpTime);
   }
 
   @override

@@ -190,13 +190,7 @@ class CrossfadeProcessor implements AudioProcessor {
     mode = p.mode;
     interpTime = p.interpTime;
 
-    if (p.position != null) {
-      if (oldPos == null || interpTime <= 0.0) {
-        _posSmoother.snapTo(p.position!);
-      } else {
-        _posSmoother.setTarget(p.position!);
-      }
-    }
+    _posSmoother.updateFrom(oldPos, p.position, interpTime);
   }
 
   @override

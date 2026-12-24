@@ -284,21 +284,8 @@ class FreeverbProcessor implements AudioProcessor {
     mix = p.mix;
     interpTime = p.interpTime;
 
-    if (p.roomSize != null) {
-      if (oldRoom == null || interpTime <= 0.0) {
-        _roomSmoother.snapTo(p.roomSize!);
-      } else {
-        _roomSmoother.setTarget(p.roomSize!);
-      }
-    }
-
-    if (p.mix != null) {
-      if (oldMix == null || interpTime <= 0.0) {
-        _mixSmoother.snapTo(p.mix!);
-      } else {
-        _mixSmoother.setTarget(p.mix!);
-      }
-    }
+    _roomSmoother.updateFrom(oldRoom, p.roomSize, interpTime);
+    _mixSmoother.updateFrom(oldMix, p.mix, interpTime);
   }
 
   @override

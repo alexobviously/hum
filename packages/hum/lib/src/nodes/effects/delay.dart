@@ -204,29 +204,9 @@ class DelayProcessor({
       }
     }
 
-    if (p.feedback != null) {
-      if (oldFb == null || interpTime <= 0.0) {
-        _fbSmoother.snapTo(p.feedback!);
-      } else {
-        _fbSmoother.setTarget(p.feedback!);
-      }
-    }
-
-    if (p.mix != null) {
-      if (oldMix == null || interpTime <= 0.0) {
-        _mixSmoother.snapTo(p.mix!);
-      } else {
-        _mixSmoother.setTarget(p.mix!);
-      }
-    }
-
-    if (p.damp != null) {
-      if (oldDamp == null || interpTime <= 0.0) {
-        _dampSmoother.snapTo(p.damp!);
-      } else {
-        _dampSmoother.setTarget(p.damp!);
-      }
-    }
+    _fbSmoother.updateFrom(oldFb, p.feedback, interpTime);
+    _mixSmoother.updateFrom(oldMix, p.mix, interpTime);
+    _dampSmoother.updateFrom(oldDamp, p.damp, interpTime);
   }
 
   @override

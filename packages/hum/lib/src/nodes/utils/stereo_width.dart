@@ -115,13 +115,7 @@ class StereoWidthProcessor({
     width = p.width;
     interpTime = p.interpTime;
 
-    final newWidth = p.width;
-    if (newWidth == null) return;
-    if (oldWidth == null || interpTime <= 0.0) {
-      _widthSmoother.snapTo(newWidth);
-    } else {
-      _widthSmoother.setTarget(newWidth);
-    }
+    _widthSmoother.updateFrom(oldWidth, p.width, interpTime);
   }
 
   @override

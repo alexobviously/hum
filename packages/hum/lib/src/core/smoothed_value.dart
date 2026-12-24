@@ -64,6 +64,33 @@ class SmoothedValue {
     _target = value;
   }
 
+  /// Updates this smoother from a nullable control parameter change.
+  ///
+  /// Does nothing when [newValue] is `null` (signal-driven parameter).
+  /// Snaps immediately when [oldValue] is `null` (transitioning from a signal
+  /// back to a static value) or when [rampTime] `<= 0.0`; otherwise glides
+  /// smoothly toward [newValue].
+  ///
+  /// When [min] and/or [max] are provided, [newValue] is clamped before
+  /// updating.
+  void updateFrom(
+    double? oldValue,
+    double? newValue,
+    double rampTime, {
+    double? min,
+    double? max,
+  }) {
+    if (newValue == null) return;
+    double target = newValue;
+    if (min != null && target < min) target = min;
+    if (max != null && target > max) target = max;
+    if (oldValue == null || rampTime <= 0.0) {
+      snapTo(target);
+    } else {
+      setTarget(target);
+    }
+  }
+
   /// Advances the smoother by one sample and returns the current interpolated value.
   @pragma('vm:prefer-inline')
   double next() {

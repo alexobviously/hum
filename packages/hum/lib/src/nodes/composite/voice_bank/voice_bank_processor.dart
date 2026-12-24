@@ -289,15 +289,10 @@ class VoiceBankProcessor({
     if (params case final VoiceBankParams p) {
       final bool pitchChanged =
           _params.bendSemitones != p.bendSemitones || _params.a4 != p.a4;
+      final double? oldGain = _params.gain;
       _params = p;
 
-      if (p.gain case final double g) {
-        if (p.interpTime <= 0.0) {
-          _gainSmoother.snapTo(g);
-        } else {
-          _gainSmoother.setTarget(g);
-        }
-      }
+      _gainSmoother.updateFrom(oldGain, p.gain, p.interpTime);
 
       if (pitchChanged) {
         _recomputeMidiFrequencies();

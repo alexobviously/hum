@@ -341,22 +341,9 @@ class BiquadFilterProcessor({
     interpTime = p.interpTime;
     updateInterval = p.updateInterval;
 
-    _updateSmoother(_freqSmoother, oldFreq, p.frequency);
-    _updateSmoother(_qSmoother, oldQ, p.q);
-    _updateSmoother(_gainSmoother, oldGain, p.gainDb);
-  }
-
-  void _updateSmoother(
-    SmoothedValue smoother,
-    double? oldValue,
-    double? newValue,
-  ) {
-    if (newValue == null) return;
-    if (oldValue == null || interpTime <= 0.0) {
-      smoother.snapTo(newValue);
-    } else {
-      smoother.setTarget(newValue);
-    }
+    _freqSmoother.updateFrom(oldFreq, p.frequency, interpTime);
+    _qSmoother.updateFrom(oldQ, p.q, interpTime);
+    _gainSmoother.updateFrom(oldGain, p.gainDb, interpTime);
   }
 
   /// `A = 10^(gainDb / 40)` with `gainDb` clamped to `[-60, 60]`.

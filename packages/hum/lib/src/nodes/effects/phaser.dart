@@ -307,25 +307,12 @@ class PhaserProcessor({
     stereoPhase = p.stereoPhase;
     interpTime = p.interpTime;
 
-    _updateSmoother(_rateSmoother, oldRate, p.rate);
-    _updateSmoother(_depthSmoother, oldDepth, p.depth);
-    _updateSmoother(_minFreqSmoother, oldMinFreq, p.minFreq);
-    _updateSmoother(_maxFreqSmoother, oldMaxFreq, p.maxFreq);
-    _updateSmoother(_feedbackSmoother, oldFeedback, p.feedback);
-    _updateSmoother(_mixSmoother, oldMix, p.mix);
-  }
-
-  void _updateSmoother(
-    SmoothedValue smoother,
-    double? oldValue,
-    double? newValue,
-  ) {
-    if (newValue == null) return;
-    if (oldValue == null || interpTime <= 0.0) {
-      smoother.snapTo(newValue);
-    } else {
-      smoother.setTarget(newValue);
-    }
+    _rateSmoother.updateFrom(oldRate, p.rate, interpTime);
+    _depthSmoother.updateFrom(oldDepth, p.depth, interpTime);
+    _minFreqSmoother.updateFrom(oldMinFreq, p.minFreq, interpTime);
+    _maxFreqSmoother.updateFrom(oldMaxFreq, p.maxFreq, interpTime);
+    _feedbackSmoother.updateFrom(oldFeedback, p.feedback, interpTime);
+    _mixSmoother.updateFrom(oldMix, p.mix, interpTime);
   }
 
   @pragma('vm:prefer-inline')

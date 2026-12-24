@@ -155,6 +155,7 @@ class AdsrProcessor({
   @override
   void update(Object params) {
     final p = params as AdsrParams;
+    final oldSustain = sustain;
     attack = p.attack;
     decay = p.decay;
     sustain = p.sustain;
@@ -162,14 +163,13 @@ class AdsrProcessor({
     if (p.curve != null) curve = p.curve!;
     interpTime = p.interpTime;
 
-    if (p.sustain != null) {
-      final clamped = p.sustain!.fastClamp(0.0, 1.0);
-      if (interpTime <= 0.0) {
-        _sustainSmoother.snapTo(clamped);
-      } else {
-        _sustainSmoother.setTarget(clamped);
-      }
-    }
+    _sustainSmoother.updateFrom(
+      oldSustain,
+      p.sustain,
+      interpTime,
+      min: 0.0,
+      max: 1.0,
+    );
   }
 
   @pragma('vm:prefer-inline')

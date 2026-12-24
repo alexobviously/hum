@@ -243,21 +243,8 @@ class SaturatorProcessor({
     dcBlock = p.dcBlock;
     interpTime = p.interpTime;
 
-    if (p.drive != null) {
-      if (oldDrive == null || interpTime <= 0.0) {
-        _driveSmoother.snapTo(p.drive!);
-      } else {
-        _driveSmoother.setTarget(p.drive!);
-      }
-    }
-
-    if (p.mix != null) {
-      if (oldMix == null || interpTime <= 0.0) {
-        _mixSmoother.snapTo(p.mix!);
-      } else {
-        _mixSmoother.setTarget(p.mix!);
-      }
-    }
+    _driveSmoother.updateFrom(oldDrive, p.drive, interpTime);
+    _mixSmoother.updateFrom(oldMix, p.mix, interpTime);
   }
 
   @pragma('vm:prefer-inline')

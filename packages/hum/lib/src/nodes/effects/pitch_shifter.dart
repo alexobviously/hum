@@ -269,50 +269,29 @@ class PitchShifterProcessor({
     mix = p.mix;
     interpTime = p.interpTime;
 
-    if (p.semitones != null) {
-      final target = p.semitones!.fastClamp(_minSemitones, _maxSemitones);
-      if (oldSemitones == null || interpTime <= 0.0) {
-        _semitonesSmoother.snapTo(target);
-      } else {
-        _semitonesSmoother.setTarget(target);
-      }
-    }
-
-    if (p.windowSize != null) {
-      final target = p.windowSize!.fastClamp(0.001, maxWindowSize);
-      if (oldWindowSize == null || interpTime <= 0.0) {
-        _windowSmoother.snapTo(target);
-      } else {
-        _windowSmoother.setTarget(target);
-      }
-    }
-
-    if (p.feedback != null) {
-      final target = p.feedback!.fastClamp(-0.999, 0.999);
-      if (oldFb == null || interpTime <= 0.0) {
-        _fbSmoother.snapTo(target);
-      } else {
-        _fbSmoother.setTarget(target);
-      }
-    }
-
-    if (p.damp != null) {
-      final target = p.damp!.fastClamp(0.0, 1.0);
-      if (oldDamp == null || interpTime <= 0.0) {
-        _dampSmoother.snapTo(target);
-      } else {
-        _dampSmoother.setTarget(target);
-      }
-    }
-
-    if (p.mix != null) {
-      final target = p.mix!.fastClamp(0.0, 1.0);
-      if (oldMix == null || interpTime <= 0.0) {
-        _mixSmoother.snapTo(target);
-      } else {
-        _mixSmoother.setTarget(target);
-      }
-    }
+    _semitonesSmoother.updateFrom(
+      oldSemitones,
+      p.semitones,
+      interpTime,
+      min: _minSemitones,
+      max: _maxSemitones,
+    );
+    _windowSmoother.updateFrom(
+      oldWindowSize,
+      p.windowSize,
+      interpTime,
+      min: 0.001,
+      max: maxWindowSize,
+    );
+    _fbSmoother.updateFrom(
+      oldFb,
+      p.feedback,
+      interpTime,
+      min: -0.999,
+      max: 0.999,
+    );
+    _dampSmoother.updateFrom(oldDamp, p.damp, interpTime, min: 0.0, max: 1.0);
+    _mixSmoother.updateFrom(oldMix, p.mix, interpTime, min: 0.0, max: 1.0);
   }
 
   /// Reads a fractional delay using 4-point cubic Hermite (Catmull-Rom)

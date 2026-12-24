@@ -91,5 +91,55 @@ void main() {
 
       expect(s2.current, closeTo(s1.current, 1e-4));
     });
+
+    group('updateFrom', () {
+      test('ignores null newValue', () {
+        final s = SmoothedValue(0.25);
+        s.configure(sampleRate: 1000.0, rampTime: 0.1);
+        s.updateFrom(0.25, null, 0.1);
+        expect(s.current, equals(0.25));
+        expect(s.target, equals(0.25));
+        expect(s.isSettled, isTrue);
+      });
+
+      test('snaps when oldValue is null or rampTime <= 0', () {
+        final s = SmoothedValue(0.0);
+        s.configure(sampleRate: 1000.0, rampTime: 0.1);
+
+        s.updateFrom(null, 0.8, 0.1);
+        expect(s.current, equals(0.8));
+        expect(s.target, equals(0.8));
+        expect(s.isSettled, isTrue);
+
+        s.updateFrom(0.8, 0.2, 0.0);
+        expect(s.current, equals(0.2));
+        expect(s.target, equals(0.2));
+        expect(s.isSettled, isTrue);
+      });
+
+      test('glides when oldValue is non-null and rampTime > 0', () {
+        final s = SmoothedValue(0.0);
+        s.configure(sampleRate: 1000.0, rampTime: 0.1);
+
+        s.updateFrom(0.0, 1.0, 0.1);
+        expect(s.current, equals(0.0));
+        expect(s.target, equals(1.0));
+        expect(s.isSettled, isFalse);
+      });
+
+      test('clamps target to min and max bounds', () {
+        final s = SmoothedValue(0.5);
+        s.configure(sampleRate: 1000.0, rampTime: 0.1);
+
+        s.updateFrom(0.5, 2.5, 0.1, min: 0.0, max: 1.0);
+        expect(s.target, equals(1.0));
+        expect(s.isSettled, isFalse);
+
+        s.updateFrom(null, -3.0, 0.1, min: 0.0, max: 1.0);
+        expect(s.current, equals(0.0));
+        expect(s.target, equals(0.0));
+        expect(s.isSettled, isTrue);
+      });
+    });
   });
 }
