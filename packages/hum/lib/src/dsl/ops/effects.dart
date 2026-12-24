@@ -14,7 +14,8 @@ Stage chorus({
   final baseDelayParam = Stage.param(baseDelay, 'baseDelay');
   final feedbackParam = Stage.param(feedback, 'feedback');
   final mixParam = Stage.param(mix, 'mix');
-  return Stage.channels(
+
+  return .channels(
     (ch) => Chorus(
       channels: ch,
       rate: rateParam,
@@ -38,13 +39,47 @@ Stage delay(
   final feedbackParam = Stage.param(feedback, 'feedback');
   final mixParam = Stage.param(mix, 'mix');
   final dampParam = Stage.param(damp, 'damp');
-  return Stage.channels(
+
+  return .channels(
     (ch) => Delay(
       channels: ch,
       time: timeParam,
       feedback: feedbackParam,
       mix: mixParam,
       damp: dampParam,
+    ),
+  );
+}
+
+/// Dual-delay granular pitch shifter stage (all params static or modulated).
+///
+/// Works on mono, stereo, and N-channel signals; channels share phasors so
+/// stereo imaging remains coherent.
+Stage pitchShift(
+  Param semitones, {
+  Param windowSize = 0.05,
+  Param feedback = 0.0,
+  Param damp = 0.0,
+  Param mix = 1.0,
+  double maxWindowSize = 0.2,
+  double interpTime = 0.02,
+}) {
+  final semitonesParam = Stage.param(semitones, 'semitones');
+  final windowSizeParam = Stage.param(windowSize, 'windowSize');
+  final feedbackParam = Stage.param(feedback, 'feedback');
+  final dampParam = Stage.param(damp, 'damp');
+  final mixParam = Stage.param(mix, 'mix');
+
+  return .channels(
+    (ch) => PitchShifter(
+      channels: ch,
+      semitones: semitonesParam,
+      windowSize: windowSizeParam,
+      feedback: feedbackParam,
+      damp: dampParam,
+      mix: mixParam,
+      maxWindowSize: maxWindowSize,
+      interpTime: interpTime,
     ),
   );
 }
@@ -58,7 +93,8 @@ Stage saturate({
 }) {
   final driveParam = Stage.param(drive, 'drive');
   final mixParam = Stage.param(mix, 'mix');
-  return Stage.channels(
+
+  return .channels(
     (ch) => Saturator(
       channels: ch,
       drive: driveParam,
@@ -80,7 +116,8 @@ Stage verb({
   final dampParam = Stage.param(damp, 'damp');
   final widthParam = Stage.param(width, 'width');
   final mixParam = Stage.param(mix, 'mix');
-  return Stage.stereo(
+
+  return .stereo(
     (l, r) => Freeverb.stereo(
       left: l,
       right: r,

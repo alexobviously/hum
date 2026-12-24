@@ -173,6 +173,60 @@ CompileGraphResult compileGraph({
         NodeDiagnostic(node: node, errors: node.errors),
   ];
 
+  // Validate feedback bus constraints (single writer + matching channel counts)
+  final feedbackSenders = <String, FeedbackSend>{};
+  final feedbackBusChannels = <String, int>{};
+
+  for (final node in discovered) {
+    final FeedbackBus? bus = switch (node) {
+      FeedbackSend(:final bus) => bus,
+      FeedbackReceive(:final bus) => bus,
+      _ => null,
+    };
+    if (bus == null || bus.id.isEmpty || bus.channels <= 0) continue;
+
+    final expectedChannels = feedbackBusChannels.putIfAbsent(
+      bus.id,
+      () => bus.channels,
+    );
+
+    if (expectedChannels != bus.channels) {
+      diagnostics.add(
+        NodeDiagnostic(
+          node: node,
+          errors: [
+            AudioNodeParamError(
+              param: 'bus',
+              error:
+                  'channel mismatch for bus "${bus.id}": '
+                  'expected $expectedChannels, got ${bus.channels}',
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (node is FeedbackSend) {
+      if (feedbackSenders.containsKey(bus.id)) {
+        diagnostics.add(
+          NodeDiagnostic(
+            node: node,
+            errors: [
+              AudioNodeParamError(
+                param: 'bus',
+                error:
+                    'multiple FeedbackSend nodes share bus "${bus.id}". '
+                    'Each feedback bus supports a single writer.',
+              ),
+            ],
+          ),
+        );
+      } else {
+        feedbackSenders[bus.id] = node;
+      }
+    }
+  }
+
   // Right now, all diagnostics are errors, we could consider adding warnings too.
   if (diagnostics.isNotEmpty) {
     return (snapshot: null, diagnostics: diagnostics);

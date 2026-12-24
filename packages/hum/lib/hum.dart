@@ -88,6 +88,7 @@ export 'src/nodes/utils/abs.dart';
 export 'src/nodes/utils/add.dart';
 export 'src/nodes/utils/clamp.dart';
 export 'src/nodes/utils/crossfade.dart';
+export 'src/nodes/utils/feedback.dart';
 export 'src/nodes/utils/invert.dart';
 export 'src/nodes/utils/map_range.dart';
 export 'src/nodes/utils/max.dart';

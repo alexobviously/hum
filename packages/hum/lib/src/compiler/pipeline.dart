@@ -31,10 +31,14 @@ class AudioPipeline {
   /// The output buffers of the pipeline (one [Float32List] per output channel).
   final List<Float32List> outputs;
 
+  /// Double-buffered feedback buses swapped at the end of each [process] call.
+  final List<FeedbackBufferPair> feedbackBuses;
+
   AudioPipeline({
     required this.context,
     required this.steps,
     required this.outputs,
+    this.feedbackBuses = const [],
   });
 
   /// The number of output channels.
@@ -47,6 +51,12 @@ class AudioPipeline {
   void process() {
     for (int i = 0; i < steps.length; i++) {
       steps[i].process(context);
+    }
+    final buses = feedbackBuses;
+    if (buses.isNotEmpty) {
+      for (int i = 0; i < buses.length; i++) {
+        buses[i].swap();
+      }
     }
   }
 

@@ -40,3 +40,59 @@ abstract interface class BufferAwareProcessor extends AudioProcessor {
   /// or unloaded in the engine.
   void bindBuffers(BufferLookup lookup);
 }
+
+/// Double-buffered channel storage owned by [AudioEngine] or [AudioPipeline]
+/// for an explicit feedback bus.
+///
+/// [FeedbackReceiveProcessor] reads from [read] while [FeedbackSendProcessor]
+/// writes to [write]. Swapping at the end of each block guarantees a
+/// deterministic 1-block (`vectorSize`-sample) delay regardless of scheduling
+/// order, with zero heap allocations.
+class FeedbackBufferPair({
+  required final int channels,
+  required final int vectorSize,
+}) {
+  /// Buffer holding the previous block's output (read by receivers).
+  List<Float32List> read = List.generate(
+    channels,
+    (_) => Float32List(vectorSize),
+    growable: false,
+  );
+
+  /// Buffer receiving the current block's output (written by the sender).
+  List<Float32List> write = List.generate(
+    channels,
+    (_) => Float32List(vectorSize),
+    growable: false,
+  );
+
+  /// Exchanges [read] and [write] with zero heap allocations.
+  @pragma('vm:prefer-inline')
+  void swap() {
+    final tmp = read;
+    read = write;
+    write = tmp;
+  }
+
+  /// Zeroes both [read] and [write] buffers.
+  void clear() {
+    for (int c = 0; c < channels; c++) {
+      read[c].fillRange(0, vectorSize, 0.0);
+      write[c].fillRange(0, vectorSize, 0.0);
+    }
+  }
+}
+
+/// An interface for [AudioProcessor]s that participate in explicit 1-block
+/// feedback loops (such as [FeedbackSendProcessor] and
+/// [FeedbackReceiveProcessor]).
+abstract interface class FeedbackAwareProcessor extends AudioProcessor {
+  /// Unique identifier of the feedback bus this processor accesses.
+  String get feedbackBusId;
+
+  /// Number of audio channels on the feedback bus.
+  int get feedbackChannels;
+
+  /// Binds the engine- or pipeline-owned [FeedbackBufferPair] to this processor.
+  void bindFeedbackBuffer(FeedbackBufferPair buffer);
+}

@@ -23,6 +23,29 @@ Stage pan([Param position = 0.0]) {
   return Stage.monoToStereo((x) => StereoPan(input: x, pan: posParam));
 }
 
+/// Stereo width stage (`2 -> 2`, static or modulated [amount]).
+///
+/// `0.0` collapses to mono, `1.0` leaves the image unchanged, and values above
+/// `1.0` widen the side signal.
+Stage width(Param amount, {double interpTime = 0.02}) {
+  final widthParam = Stage.param(amount, 'amount');
+
+  return .channels((ch) {
+    if (ch.length != 2) {
+      throw StateError(
+        'width() expected 2 input channel(s), but received ${ch.length}.',
+      );
+    }
+
+    return StereoWidth(
+      left: ch[0],
+      right: ch[1],
+      width: widthParam,
+      interpTime: interpTime,
+    );
+  });
+}
+
 /// Duplicates a mono signal (`1`) into identical left and right channels (`2`).
 Stage stereo() => Stage.monoToStereo((x) => StereoSplit(input: x));
 
@@ -87,6 +110,72 @@ Stage tap<T extends AudioNode>(void Function(T node) onNode) => Stage((input) {
   onNode(candidate);
   return input;
 });
+
+/// Reads the previous block from feedback bus [id] into a pipe
+/// ([FeedbackReceive]).
+///
+/// Pair with [fbOut] using the same [id] for inline or cross-coupled loops:
+/// ```dart
+/// final ping = (src + fbIn('pong') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> fbOut('ping');
+/// final pong = (fbIn('ping') * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> fbOut('pong');
+/// ```
+Signal fbIn(String id, {int channels = 1}) => Signal.from(
+  FeedbackReceive(
+    bus: FeedbackBus(id: id, channels: channels),
+  ),
+);
+
+/// Pass-through stage writing to feedback bus [id] ([FeedbackSend]).
+///
+/// Channel count is inferred automatically from the incoming signal.
+Stage fbOut(String id) => Stage.channels(
+  (ch) => FeedbackSend(
+    bus: FeedbackBus(id: id, channels: ch.length),
+    inputs: ch,
+  ),
+);
+
+/// Builds an explicit 1-block feedback loop on [bus] using [FeedbackReceive]
+/// and a pass-through [FeedbackSend].
+///
+/// Gives full control over where [fb] is mixed into the loop:
+/// ```dart
+/// final wet = feedbackLoop(const .stereo('dub'), (fb) =>
+///   (dry + fb * 0.6) >> delay(0.375, feedback: 0.0, mix: 1.0) >> svfLp(1800),
+/// );
+/// ```
+Signal feedbackLoop(
+  FeedbackBus bus,
+  Signal Function(Signal fb) build,
+) => Signal.from(
+  FeedbackSend.loop(
+    bus: bus,
+    build: (fb) => build(fb.signal).outlets,
+  ),
+);
+
+/// Pipe-friendly feedback [Stage] that sums the input with `fb * amount` and
+/// runs the result through [body] on [bus].
+///
+/// ```dart
+/// final wet = dry >> feedback(
+///   const .stereo('dub'),
+///   0.6,
+///   delay(0.375, feedback: 0.0, mix: 1.0) >> svfLp(1800) >> saturate(drive: 1.5),
+/// );
+/// ```
+///
+/// Because the stage captures a fixed [FeedbackBus], do not reuse the same
+/// stage instance twice in a single graph.
+Stage feedback(FeedbackBus bus, Param amount, Stage body) {
+  final amountParam = Stage.param(amount, 'amount');
+  return Stage(
+    (input) => feedbackLoop(
+      bus,
+      (fb) => (input + fb * amountParam) >> body,
+    ),
+  );
+}
 
 /// Terminal [Out] sink for ending a pipe (`signal >>> out`) or calling
 /// directly (`out(signal)`).
