@@ -58,3 +58,23 @@ double readDelayHermite(
   final double c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
   return ((c3 * t + c2) * t + c1) * t + y1;
 }
+
+/// Flushes tiny near-zero values (`|x| < 1e-15`) to `0.0` to prevent denormal
+/// slowdowns in recursive feedback loops.
+///
+/// "Denormal" numbers are ones that are too small to be represented as
+/// normal floating point numbers. They are handled separately by hardware,
+/// and can cause slowdowns in some cases. Better to avoid in DSP.
+@pragma('vm:prefer-inline')
+double flushDenormal(double x) => x.abs() < 1e-15 ? 0.0 : x;
+
+/// Advances a 1-pole lowpass damping filter by one sample and flushes
+/// near-zero results to `0.0`.
+///
+/// Computes `sample + coeff * (prev - sample)` (algebraically equivalent to
+/// `(1.0 - coeff) * sample + coeff * prev`).
+/// - `coeff = 0.0`: no damping (passes [sample] unchanged).
+/// - `coeff` near `1.0`: heavier high-frequency damping.
+@pragma('vm:prefer-inline')
+double dampOnePole(double sample, double prev, double coeff) =>
+    flushDenormal(sample + coeff * (prev - sample));

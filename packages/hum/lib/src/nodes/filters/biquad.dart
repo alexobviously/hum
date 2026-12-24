@@ -499,8 +499,8 @@ class BiquadFilterProcessor({
           outBuf[i] = m0 * v0 + m1 * v1 + m2 * v2;
         }
 
-        _ic1[c] = ic1.abs() < 1e-15 ? 0.0 : ic1;
-        _ic2[c] = ic2.abs() < 1e-15 ? 0.0 : ic2;
+        _ic1[c] = flushDenormal(ic1);
+        _ic2[c] = flushDenormal(ic2);
       }
 
       // Make the next dynamic block start with a fresh coefficient update.
@@ -547,8 +547,8 @@ class BiquadFilterProcessor({
 
     _countdown = countdown;
     for (int c = 0; c < n; c++) {
-      if (_ic1[c].abs() < 1e-15) _ic1[c] = 0.0;
-      if (_ic2[c].abs() < 1e-15) _ic2[c] = 0.0;
+      _ic1[c] = flushDenormal(_ic1[c]);
+      _ic2[c] = flushDenormal(_ic2[c]);
     }
   }
 }

@@ -82,7 +82,7 @@ class OnePoleProcessor implements AudioProcessor {
       for (int i = 0; i < length; i++) {
         final coef = _coefficient(cutoffBuffer[i], sampleRate);
 
-        _lastSample = coef * _lastSample + (1 - coef) * input[i];
+        _lastSample = dampOnePole(input[i], _lastSample, coef);
         output[i] = switch (type) {
           .lowpass => _lastSample,
           .highpass => input[i] - _lastSample,
@@ -92,7 +92,7 @@ class OnePoleProcessor implements AudioProcessor {
       final coef = _coefficient(cutoff, sampleRate);
 
       for (int i = 0; i < length; i++) {
-        _lastSample = coef * _lastSample + (1 - coef) * input[i];
+        _lastSample = dampOnePole(input[i], _lastSample, coef);
         output[i] = switch (type) {
           .lowpass => _lastSample,
           .highpass => input[i] - _lastSample,

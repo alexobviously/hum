@@ -406,9 +406,8 @@ class KarplusStrongProcessor({
         delaySamples,
       );
 
-      final double lowpassed =
-          (1.0 - g) * delayedSample + g * _lastFilterSample;
-      _lastFilterSample = lowpassed.abs() < 1e-15 ? 0.0 : lowpassed;
+      final double lowpassed = dampOnePole(delayedSample, _lastFilterSample, g);
+      _lastFilterSample = lowpassed;
 
       final double sample = excitation + lowpassed * effectiveFb;
       buffer[writeIndex] = sample;

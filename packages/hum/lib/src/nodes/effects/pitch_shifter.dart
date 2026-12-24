@@ -472,9 +472,8 @@ class PitchShifterProcessor({
         final wet = tap0 * w0 + tap1 * w1;
 
         // 1-pole lowpass damping in feedback path.
-        final prevState = _dampStates[c];
-        final damped = wet + dampCoef * (prevState - wet);
-        _dampStates[c] = damped.abs() < 1e-15 ? 0.0 : damped;
+        final damped = dampOnePole(wet, _dampStates[c], dampCoef);
+        _dampStates[c] = damped;
 
         buf[writeIndex] = inSample + damped * fb;
         outputs[c][i] = inSample * gainDry + wet * gainWet;

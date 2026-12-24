@@ -237,10 +237,7 @@ class SvfFilterProcessor implements AudioProcessor {
     }
 
     // Anti-denormal flushing
-    if (s1.abs() < 1e-15) s1 = 0.0;
-    if (s2.abs() < 1e-15) s2 = 0.0;
-
-    _s1 = s1;
-    _s2 = s2;
+    _s1 = flushDenormal(s1);
+    _s2 = flushDenormal(s2);
   }
 }

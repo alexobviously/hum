@@ -351,14 +351,14 @@ class VinylNoiseProcessor implements AudioProcessor {
     }
 
     // Anti-denormal flushing
-    if (_hissLpL.abs() < 1e-15) _hissLpL = 0.0;
-    if (_hissLpR.abs() < 1e-15) _hissLpR = 0.0;
-    if (_hissHpL.abs() < 1e-15) _hissHpL = 0.0;
-    if (_hissHpR.abs() < 1e-15) _hissHpR = 0.0;
-    if (_clickS1L.abs() < 1e-15) _clickS1L = 0.0;
-    if (_clickS2L.abs() < 1e-15) _clickS2L = 0.0;
-    if (_clickS1R.abs() < 1e-15) _clickS1R = 0.0;
-    if (_clickS2R.abs() < 1e-15) _clickS2R = 0.0;
+    _hissLpL = flushDenormal(_hissLpL);
+    _hissLpR = flushDenormal(_hissLpR);
+    _hissHpL = flushDenormal(_hissHpL);
+    _hissHpR = flushDenormal(_hissHpR);
+    _clickS1L = flushDenormal(_clickS1L);
+    _clickS2L = flushDenormal(_clickS2L);
+    _clickS1R = flushDenormal(_clickS1R);
+    _clickS2R = flushDenormal(_clickS2R);
   }
 }
 

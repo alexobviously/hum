@@ -269,9 +269,8 @@ class CombFilterProcessor({
         );
 
         // 1-pole lowpass filter in feedback path
-        final prevState = _dampStates[c];
-        final damped = delayedSample + dampCoef * (prevState - delayedSample);
-        _dampStates[c] = damped.abs() < 1e-15 ? 0.0 : damped;
+        final damped = dampOnePole(delayedSample, _dampStates[c], dampCoef);
+        _dampStates[c] = damped;
 
         // Recirculate damped feedback into the delay ring buffer
         buf[writeIndex] = inSample + damped * fb;

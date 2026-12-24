@@ -150,11 +150,9 @@ class _CombFilter {
     final output = buffer[index];
 
     // 1-pole lowpass filter in feedback path
-    final filtered = output * invDamp + filterStore * damp;
-    filterStore = filtered.abs() < 1e-15 ? 0.0 : filtered;
+    filterStore = flushDenormal(output * invDamp + filterStore * damp);
 
-    final next = input + filterStore * feedback;
-    buffer[index] = next.abs() < 1e-15 ? 0.0 : next;
+    buffer[index] = flushDenormal(input + filterStore * feedback);
 
     if (++index >= buffer.length) {
       index = 0;
@@ -177,8 +175,7 @@ class _AllpassFilter {
     final output = -input + bufOut;
 
     // Standard Freeverb allpass coefficient = 0.5
-    final next = input + bufOut * 0.5;
-    buffer[index] = next.abs() < 1e-15 ? 0.0 : next;
+    buffer[index] = flushDenormal(input + bufOut * 0.5);
 
     if (++index >= buffer.length) {
       index = 0;

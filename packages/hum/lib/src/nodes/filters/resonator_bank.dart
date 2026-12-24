@@ -563,8 +563,8 @@ class ResonatorBankProcessor({
 
     // Anti-denormal flush (stops tiny floats making CPU brrrr)
     for (int k = 0; k < count; k++) {
-      if (s1[k].abs() < 1e-15) s1[k] = 0.0;
-      if (s2[k].abs() < 1e-15) s2[k] = 0.0;
+      s1[k] = flushDenormal(s1[k]);
+      s2[k] = flushDenormal(s2[k]);
     }
   }
 }

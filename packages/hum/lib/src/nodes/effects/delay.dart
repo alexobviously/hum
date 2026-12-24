@@ -349,11 +349,9 @@ class DelayProcessor({
           delaySamples,
         );
 
-        // 1-pole lowpass filter in feedback path:
-        // y[n] = delayedSample + d * (y[n-1] - delayedSample)
-        final prevState = _dampStates[c];
-        final damped = delayedSample + dampCoef * (prevState - delayedSample);
-        _dampStates[c] = damped.abs() < 1e-15 ? 0.0 : damped;
+        // 1-pole lowpass filter in feedback path
+        final damped = dampOnePole(delayedSample, _dampStates[c], dampCoef);
+        _dampStates[c] = damped;
 
         // Write input + damped feedback into ring buffer
         buf[writeIndex] = inSample + damped * fb;

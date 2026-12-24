@@ -85,4 +85,28 @@ void main() {
       );
     });
   });
+
+  group('flushDenormal', () {
+    test('flushes values strictly below 1e-15 to exact zero', () {
+      expect(flushDenormal(0.0), equals(0.0));
+      expect(flushDenormal(1e-16), equals(0.0));
+      expect(flushDenormal(-9.9e-16), equals(0.0));
+      expect(flushDenormal(1e-15), equals(1e-15));
+      expect(flushDenormal(-1e-15), equals(-1e-15));
+      expect(flushDenormal(0.25), equals(0.25));
+    });
+  });
+
+  group('dampOnePole', () {
+    test('interpolates between sample and prev based on coeff', () {
+      expect(dampOnePole(1.0, 0.0, 0.0), closeTo(1.0, 1e-12));
+      expect(dampOnePole(1.0, 0.0, 1.0), closeTo(0.0, 1e-12));
+      expect(dampOnePole(1.0, 0.0, 0.25), closeTo(0.75, 1e-12));
+      expect(dampOnePole(0.2, 0.8, 0.5), closeTo(0.5, 1e-12));
+    });
+
+    test('flushes denormal results to exact zero', () {
+      expect(dampOnePole(0.0, 1e-15, 0.5), equals(0.0));
+    });
+  });
 }
