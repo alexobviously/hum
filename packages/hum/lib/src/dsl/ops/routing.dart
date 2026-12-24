@@ -165,8 +165,8 @@ Signal feedbackLoop(
 /// );
 /// ```
 ///
-/// Because the stage captures a fixed [FeedbackBus], do not reuse the same
-/// stage instance twice in a single graph.
+/// Multiple [feedback] stages targeting the same [FeedbackBus.id] sum their
+/// sends together on that bus.
 Stage feedback(FeedbackBus bus, Param amount, Stage body) {
   final amountParam = Stage.param(amount, 'amount');
   return Stage(

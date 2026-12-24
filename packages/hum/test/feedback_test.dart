@@ -214,23 +214,42 @@ void main() {
       expect(host.outputs[0][0], equals(0.0));
     });
 
-    test('validates duplicate senders and channel mismatches', () {
-      const bus = FeedbackBus.mono('dup');
-      final imp = _ImpulseNode();
-      final send1 = FeedbackSend(bus: bus, inputs: [imp.outlet]);
-      final send2 = FeedbackSend(bus: bus, inputs: [imp.outlet]);
-      final out = Out.stereo(left: send1.outlet, right: send2.outlet);
-
-      final dupResult = compileGraph(root: out);
-      expect(dupResult.isFailure, isTrue);
-      expect(
-        dupResult.diagnostics.any(
-          (d) =>
-              d.errors.any((e) => e.message.contains('multiple FeedbackSend')),
-        ),
-        isTrue,
+    test('sums multiple FeedbackSend nodes targeting the same bus', () {
+      const bus = FeedbackBus.mono('summed');
+      final impA = _ImpulseNode();
+      final impB = _ImpulseNode();
+      final scaledB = Mult.mono(
+        input: impB.outlet,
+        value: const .value(0.5),
+        interpTime: 0.0,
       );
+      final sendA = FeedbackSend(bus: bus, inputs: [impA.outlet]);
+      final sendB = FeedbackSend(bus: bus, inputs: [scaledB.outlet]);
+      final recv = FeedbackReceive(bus: bus);
+      final out = Out(channels: [sendA.outlet, sendB.outlet, recv.outlet]);
 
+      final host = SyncAudioHost(context: context);
+      expect(host.setGraph(root: out), isEmpty);
+
+      // Block 0: each send passes only its own input; receiver is silent.
+      host.process();
+      expect(host.outputs[0][0], equals(1.0));
+      expect(host.outputs[1][0], closeTo(0.5, 1e-6));
+      expect(host.outputs[2][0], equals(0.0));
+
+      // Block 1: receiver gets sum (1.0 + 0.5 = 1.5); sends pass 0.0.
+      host.process();
+      expect(host.outputs[0][0], equals(0.0));
+      expect(host.outputs[1][0], equals(0.0));
+      expect(host.outputs[2][0], closeTo(1.5, 1e-6));
+
+      // Block 2: write buffer cleared after swap -> receiver returns to 0.0.
+      host.process();
+      expect(host.outputs[2][0], equals(0.0));
+    });
+
+    test('validates channel mismatches across a shared bus', () {
+      final imp = _ImpulseNode();
       final recvStereo = FeedbackReceive.stereo('mismatch');
       final sendMono = FeedbackSend.mono(id: 'mismatch', input: imp.outlet);
       final mismatchResult = compileGraph(

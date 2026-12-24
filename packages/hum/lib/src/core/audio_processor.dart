@@ -44,34 +44,40 @@ abstract interface class BufferAwareProcessor extends AudioProcessor {
 /// Double-buffered channel storage owned by [AudioEngine] or [AudioPipeline]
 /// for an explicit feedback bus.
 ///
-/// [FeedbackReceiveProcessor] reads from [read] while [FeedbackSendProcessor]
-/// writes to [write]. Swapping at the end of each block guarantees a
-/// deterministic 1-block (`vectorSize`-sample) delay regardless of scheduling
-/// order, with zero heap allocations.
+/// [FeedbackReceiveProcessor] reads from [read] while one or more
+/// [FeedbackSendProcessor]s sum into [write]. Swapping at the end of each block
+/// and clearing the new [write] buffer guarantees a deterministic 1-block
+/// (`vectorSize`-sample) delay regardless of scheduling order, with zero heap
+/// allocations.
 class FeedbackBufferPair({
   required final int channels,
   required final int vectorSize,
 }) {
-  /// Buffer holding the previous block's output (read by receivers).
+  /// Buffer holding the previous block's summed output (read by receivers).
   List<Float32List> read = List.generate(
     channels,
     (_) => Float32List(vectorSize),
     growable: false,
   );
 
-  /// Buffer receiving the current block's output (written by the sender).
+  /// Buffer accumulating the current block's output (summed by senders).
   List<Float32List> write = List.generate(
     channels,
     (_) => Float32List(vectorSize),
     growable: false,
   );
 
-  /// Exchanges [read] and [write] with zero heap allocations.
+  /// Exchanges [read] and [write] and clears the new [write] buffer for the
+  /// next block's senders, with zero heap allocations.
   @pragma('vm:prefer-inline')
   void swap() {
     final tmp = read;
     read = write;
     write = tmp;
+
+    for (int c = 0; c < channels; c++) {
+      write[c].fillRange(0, vectorSize, 0.0);
+    }
   }
 
   /// Zeroes both [read] and [write] buffers.

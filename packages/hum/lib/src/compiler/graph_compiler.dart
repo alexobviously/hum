@@ -173,8 +173,7 @@ CompileGraphResult compileGraph({
         NodeDiagnostic(node: node, errors: node.errors),
   ];
 
-  // Validate feedback bus constraints (single writer + matching channel counts)
-  final feedbackSenders = <String, FeedbackSend>{};
+  // Validate feedback bus channel consistency across nodes sharing a bus ID.
   final feedbackBusChannels = <String, int>{};
 
   for (final node in discovered) {
@@ -204,26 +203,6 @@ CompileGraphResult compileGraph({
           ],
         ),
       );
-    }
-
-    if (node is FeedbackSend) {
-      if (feedbackSenders.containsKey(bus.id)) {
-        diagnostics.add(
-          NodeDiagnostic(
-            node: node,
-            errors: [
-              AudioNodeParamError(
-                param: 'bus',
-                error:
-                    'multiple FeedbackSend nodes share bus "${bus.id}". '
-                    'Each feedback bus supports a single writer.',
-              ),
-            ],
-          ),
-        );
-      } else {
-        feedbackSenders[bus.id] = node;
-      }
     }
   }
 

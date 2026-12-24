@@ -2,11 +2,13 @@ import 'dart:typed_data';
 
 import 'package:hum/hum.dart';
 
-/// Isolate-safe descriptor identifying a feedback bus shared between a
-/// [FeedbackSend] and one or more [FeedbackReceive] nodes.
+/// Isolate-safe descriptor identifying a feedback bus shared between one or
+/// more [FeedbackSend] and [FeedbackReceive] nodes.
 ///
-/// Use an explicit, stable [id] (for example `const FeedbackBus.stereo('dub')`)
-/// so [GraphDiff] preserves the feedback buffer tail across graph rebuilds.
+/// Multiple [FeedbackSend] nodes targeting the same [id] sum together (like
+/// Max/MSP `send~`/`receive~` or DAW aux sends). Use an explicit, stable [id]
+/// (for example `const FeedbackBus.stereo('dub')`) so [GraphDiff] preserves the
+/// feedback buffer tail across graph rebuilds.
 class const FeedbackBus({
   required final String id,
   final int channels = 1,
@@ -119,8 +121,9 @@ class FeedbackReceiveProcessor({
   }
 }
 
-/// Writes [inputs] into [bus] for consumption by [FeedbackReceive] on the next
-/// audio block, while passing the audio straight through its [outlets].
+/// Sums [inputs] into [bus] for consumption by [FeedbackReceive] on the next
+/// audio block, while passing this node's own input audio straight through its
+/// [outlets] (not the summed bus).
 ///
 /// Because [FeedbackSend] is pass-through, it can be patched inline before
 /// [Out] (requiring no extra `taps:` entry), or attached as a side-branch via
@@ -130,9 +133,9 @@ class FeedbackReceiveProcessor({
 /// is **not** passthrough, then you need to add it to `taps` in the
 /// `host.setGraph()` call. If it's passthrough, then you don't need to.
 ///
-/// Each [FeedbackBus.id] supports at most one [FeedbackSend] per graph;
-/// compiling a graph with multiple senders on the same bus returns a
-/// [NodeDiagnostic] error.
+/// Multiple [FeedbackSend] nodes targeting the same [FeedbackBus.id] sum
+/// together automatically (all nodes sharing an `id` must match in channel
+/// count).
 class FeedbackSend({
   required final FeedbackBus bus,
   required final List<Outlet> inputs,
@@ -241,7 +244,10 @@ class FeedbackSendProcessor({
       final write = buffer.write;
       for (int c = 0; c < feedbackChannels; c++) {
         final inBuf = inputs[c];
-        write[c].setRange(0, vs, inBuf);
+        final writeBuf = write[c];
+        for (int i = 0; i < vs; i++) {
+          writeBuf[i] += inBuf[i];
+        }
         outputs[c].setRange(0, vs, inBuf);
       }
       return;
