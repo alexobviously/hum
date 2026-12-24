@@ -86,6 +86,7 @@ export 'src/nodes/sources/swarm.dart';
 export 'src/nodes/sources/vinyl_noise.dart';
 export 'src/nodes/utils/abs.dart';
 export 'src/nodes/utils/add.dart';
+export 'src/nodes/utils/audio_bus.dart';
 export 'src/nodes/utils/clamp.dart';
 export 'src/nodes/utils/crossfade.dart';
 export 'src/nodes/utils/invert.dart';

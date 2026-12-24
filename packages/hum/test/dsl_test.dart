@@ -154,9 +154,31 @@ void main() {
       expect(swapped.left, binaural.right);
       expect(swapped.right, binaural.left);
 
-      // Parallel stage channel-split (|)
+      // Parallel stage broadcast from mono (|)
       final splitBands = sine(440) >> (lpf(500) | hpf(500));
       expect(splitBands.numChannels, 2);
+
+      // Parallel stage channel-wise routing from stereo (|)
+      final dualStereo = (sine(220) | sine(440)) >> (gain(0.0) | gain(1.0));
+      final refRight = compilePipeline(
+        root: sine(440) >>> out,
+        context: context,
+      ).pipeline!;
+      expect(dualStereo.numChannels, 2);
+      final dualPipeline = compilePipeline(
+        root: dualStereo >>> out,
+        context: context,
+      ).pipeline!;
+      dualPipeline.process();
+      refRight.process();
+      expect(dualPipeline.outputs[0], everyElement(equals(0.0)));
+      expect(dualPipeline.outputs[1], equals(refRight.outputs[0]));
+
+      // Channel count mismatch throws clearly
+      expect(
+        () => (sine(220) | sine(440)) >> (gain(1.0) | gain(0.5) | gain(0.25)),
+        throwsStateError,
+      );
 
       // Unary/binary -, scalar *, scalar /
       final inverted = -sine(440);
@@ -185,8 +207,42 @@ void main() {
     test('throws clear StateError on channel-count mismatch', () {
       expect(() => sine(440) >> verb(), throwsStateError);
       expect(() => (sine(440) >> pan(0.0)) >> pan(0.5), throwsStateError);
+      expect(() => sine(440) >> width(0.5), throwsStateError);
       expect(() => sine(440) + (saw(220) >> pan(0.0)), throwsStateError);
       expect(() => mix([sine(440), saw(220) >> pan(0.0)]), throwsStateError);
+    });
+
+    test('width() narrows a hard-panned stereo signal to mono at 0.0', () {
+      final monoFromHardLeft = (sine(440) | (sine(440) * 0.0)) >> width(0.0);
+      expect(monoFromHardLeft.numChannels, 2);
+      final pipeline = compilePipeline(
+        root: monoFromHardLeft >>> out,
+        context: context,
+      ).pipeline!;
+      pipeline.process();
+      expect(pipeline.outputs[0], equals(pipeline.outputs[1]));
+      expect(pipeline.outputs[0][1].abs(), greaterThan(0.0));
+    });
+
+    test('supports busIn and busOut for cross-coupled ping-pong feedback', () {
+      const fbContext = ProcessContext(sampleRate: 48000, vectorSize: 16);
+      final ping = (sine(440) + busIn('pong') * 0.5) >> busOut('ping');
+      final pong = (busIn('ping') * 0.5) >> busOut('pong');
+      final compiled = compilePipeline(
+        root: (ping | pong) >>> out,
+        context: fbContext,
+      );
+      expect(compiled.isSuccess, isTrue);
+
+      final pipeline = compiled.pipeline!;
+      pipeline.process();
+      final block0Left = pipeline.outputs[0][1];
+      expect(block0Left.abs(), greaterThan(0.0));
+      expect(pipeline.outputs[1], everyElement(equals(0.0)));
+
+      // Next block: pong receives half of block 0's ping.
+      pipeline.process();
+      expect(pipeline.outputs[1][1], closeTo(block0Left * 0.5, 1e-6));
     });
   });
 }

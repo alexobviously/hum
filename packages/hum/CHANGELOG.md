@@ -1,4 +1,5 @@
 ## 0.1.7
+* `AudioBus`: system for sending and receiving signals across block boundaries for e.g. feedback loops. Write to a `BusSend` and read from `BusReceive` (with the same bus ID) in different parts of the graph.
 * Added `taps` parameter to `compileGraph`, `compilePipeline`, and `AudioHost.setGraph` for side-tap nodes (meters, analysis probes, sinks) that execute every block without contributing output channels. This lets you use analysis nodes without making them pass through or roots (the latter changes the output configuration).
 * New nodes: `PitchShifter` (dual-delay granular).
 * Some improvements to reduce verbosity/boilerplate in processor code:

@@ -50,6 +50,8 @@ class AudioEngine({
 }) {
   final Map<int, AudioProcessor> _processors = {};
   final Map<BufferId, AudioBuffer> _buffers = {};
+  final Map<String, BusBufferPair> _buses = {};
+  List<BusBufferPair> _busList = const [];
   final List<Float32List> _bufferPool = [];
   late final Float32List _emptyBuffer = Float32List(context.vectorSize);
   late final int _telemetryIntervalSamples = math.max(
@@ -177,6 +179,8 @@ class AudioEngine({
 
   /// Applies a [GraphDiff] transaction at a block boundary.
   void applyDiff(GraphDiff diff) {
+    bool busChanged = false;
+
     // 1. Instantiate new processors
     for (final MapEntry(key: id, value: node) in diff.addedNodes.entries) {
       final processor = node.createProcessor();
@@ -185,6 +189,9 @@ class AudioEngine({
       }
       if (processor case final BufferAwareProcessor p) {
         p.bindBuffers(_lookupBuffer);
+      }
+      if (processor is BusAwareProcessor) {
+        busChanged = true;
       }
       _processors[id] = processor;
     }
@@ -196,9 +203,17 @@ class AudioEngine({
 
     // 3. Drop and dispose removed processors
     for (final id in diff.removedNodeIds) {
-      if (_processors.remove(id) case final DisposableAudioProcessor p) {
+      final removed = _processors.remove(id);
+      if (removed is BusAwareProcessor) {
+        busChanged = true;
+      }
+      if (removed case final DisposableAudioProcessor p) {
         p.dispose();
       }
+    }
+
+    if (busChanged) {
+      _syncBuses();
     }
 
     if (diff.addedNodes.isNotEmpty || diff.removedNodeIds.isNotEmpty) {
@@ -272,6 +287,13 @@ class AudioEngine({
       _steps[i].process(ctx);
     }
 
+    final buses = _busList;
+    if (buses.isNotEmpty) {
+      for (int i = 0; i < buses.length; i++) {
+        buses[i].swap();
+      }
+    }
+
     transport.endBlock();
 
     final transportCallback = onTransport;
@@ -330,6 +352,44 @@ class AudioEngine({
         overruns: overruns,
       ),
     );
+  }
+
+  void _syncBuses() {
+    final activeIds = <String>{};
+    final activeSenders = <String>{};
+
+    for (final processor in _processors.values) {
+      if (processor case final BusAwareProcessor p) {
+        final id = p.busId;
+        activeIds.add(id);
+
+        if (p is BusSendProcessor) {
+          activeSenders.add(id);
+        }
+
+        final existing = _buses[id];
+        final pair = (existing != null && existing.channels == p.busChannels)
+            ? existing
+            : (_buses[id] = BusBufferPair(
+                channels: p.busChannels,
+                vectorSize: context.vectorSize,
+              ));
+
+        p.bindBusBuffer(pair);
+      }
+    }
+
+    _buses.removeWhere((id, _) => !activeIds.contains(id));
+
+    for (final MapEntry(key: id, value: pair) in _buses.entries) {
+      if (!activeSenders.contains(id)) {
+        pair.clear();
+      }
+    }
+
+    _busList = _buses.isEmpty
+        ? const []
+        : _buses.values.toList(growable: false);
   }
 
   void _rebuildTelemetrySlots() {
@@ -391,6 +451,8 @@ class AudioEngine({
     }
     _processors.clear();
     _buffers.clear();
+    _buses.clear();
+    _busList = const [];
     _steps.clear();
     _bufferPool.clear();
     _telemetryEmitters = const [];

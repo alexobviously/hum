@@ -173,6 +173,39 @@ CompileGraphResult compileGraph({
         NodeDiagnostic(node: node, errors: node.errors),
   ];
 
+  // Validate audio bus channel consistency across nodes sharing a bus ID.
+  final busChannels = <String, int>{};
+
+  for (final node in discovered) {
+    final AudioBus? bus = switch (node) {
+      BusSend(:final bus) => bus,
+      BusReceive(:final bus) => bus,
+      _ => null,
+    };
+    if (bus == null || bus.id.isEmpty || bus.channels <= 0) continue;
+
+    final expectedChannels = busChannels.putIfAbsent(
+      bus.id,
+      () => bus.channels,
+    );
+
+    if (expectedChannels != bus.channels) {
+      diagnostics.add(
+        NodeDiagnostic(
+          node: node,
+          errors: [
+            AudioNodeParamError(
+              param: 'bus',
+              error:
+                  'channel mismatch for bus "${bus.id}": '
+                  'expected $expectedChannels, got ${bus.channels}',
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   // Right now, all diagnostics are errors, we could consider adding warnings too.
   if (diagnostics.isNotEmpty) {
     return (snapshot: null, diagnostics: diagnostics);
