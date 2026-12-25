@@ -41,8 +41,10 @@ final _pitchSmoother = _PitchSmoother(
   holdDuration: const Duration(milliseconds: 400),
   alpha: 0.25,
 );
+final _chordMatcher = ChromaChordMatcher(minConfidence: 0.72);
 AutocorrelationReading? _autocorrReading;
 MeterReading? _meterReading;
+ChromaReading? _chromaReading;
 double _rawClarity = 0.0;
 
 void main(List<String> args) async {
@@ -55,11 +57,48 @@ void main(List<String> args) async {
   }
 
   final inputMode = results.option('input')!;
-  final device = results.option('device');
+  String? device = results.option('device');
 
   if (results['devices'] == true) {
     await _listDevices(inputMode);
     exit(0);
+  }
+
+  final oldLineMode = stdin.lineMode;
+  final oldEchoMode = stdin.echoMode;
+  final inputStream = stdin.asBroadcastStream();
+  bool enteredTerminal = false;
+
+  void enterTerminal() {
+    if (enteredTerminal) return;
+    stdin.lineMode = false;
+    stdin.echoMode = false;
+    stdout.write('\x1b[?1049h\x1b[?25l');
+    enteredTerminal = true;
+  }
+
+  void leaveTerminal() {
+    if (!enteredTerminal) return;
+    stdin.lineMode = oldLineMode;
+    stdin.echoMode = oldEchoMode;
+    stdout.write('\x1b[?25h\x1b[?1049l');
+    enteredTerminal = false;
+  }
+
+  if (device == null &&
+      stdin.hasTerminal &&
+      Platform.isMacOS &&
+      inputMode != 'ffmpeg') {
+    final devices = await _listMacOSCoreAudioInputs();
+    if (devices.length > 1) {
+      enterTerminal();
+      final picked = await _pickInputDevice(devices, input: inputStream);
+      if (picked == null) {
+        leaveTerminal();
+        exit(0);
+      }
+      device = picked;
+    }
   }
 
   final sr = 44100, vs = 64;
@@ -92,6 +131,7 @@ void main(List<String> args) async {
       } else if (await hasExecutable('ffmpeg')) {
         source = createFfmpegSource();
       } else {
+        leaveTerminal();
         stderr.writeln(
           'No supported audio capture tool found on PATH (checked "sox" and "ffmpeg").\n'
           'Please install sox or ffmpeg.',
@@ -126,10 +166,19 @@ void main(List<String> args) async {
     threshold: 0.15,
   );
   final autocorrelation = Autocorrelation(input: lpf);
+  final chroma = ChromaAnalyser.mono(
+    input: hpf,
+    fftSize: 4096,
+    hopSize: 1024,
+    minRms: (-54).db,
+  );
 
-  final diagnostics = host.setGraph(taps: [meter, yin, autocorrelation]);
+  final diagnostics = host.setGraph(
+    taps: [meter, yin, autocorrelation, chroma],
+  );
 
   if (diagnostics.isNotEmpty) {
+    leaveTerminal();
     for (final d in diagnostics) {
       stdout.writeln(d);
     }
@@ -139,6 +188,7 @@ void main(List<String> args) async {
   final meterTelemetry = host.telemetryOf(meter)!;
   final yinTelemetry = host.telemetryOf(yin)!;
   final autocorrTelemetry = host.telemetryOf(autocorrelation)!;
+  final chromaTelemetry = host.telemetryOf(chroma)!;
 
   meterTelemetry.stream.listen((reading) => _meterReading = reading);
   yinTelemetry.stream.listen((reading) {
@@ -146,16 +196,13 @@ void main(List<String> args) async {
     _pitchSmoother.add(reading);
   });
   autocorrTelemetry.stream.listen((reading) => _autocorrReading = reading);
+  chromaTelemetry.stream.listen((reading) => _chromaReading = reading);
 
   // Start playback with no input (because it's using subprocess)
   // and no output because it's a no output graph.
   await host.startPlayback();
 
-  final oldLineMode = stdin.lineMode;
-  final oldEchoMode = stdin.echoMode;
-  stdin.lineMode = false;
-  stdin.echoMode = false;
-  stdout.write('\x1b[?1049h\x1b[?25l');
+  enterTerminal();
 
   final completer = Completer<void>();
 
@@ -193,6 +240,23 @@ void main(List<String> args) async {
     line(
       '  Autocorrelation: ${_autocorrReading?.frequency.toStringAsFixed(2) ?? '--'} Hz',
     );
+    line('');
+
+    final chroma = _chromaReading;
+    final chordMatch = chroma != null ? _chordMatcher.match(chroma) : null;
+    if (chordMatch != null) {
+      final conf = (chordMatch.confidence * 100).toStringAsFixed(0);
+      line('  Chord:     ${chordMatch.chord.name} ($conf%)');
+    } else {
+      line('  Chord:     --');
+    }
+    line('  Chroma:    ${_formatChromaBars(chroma)}');
+    line(
+      '             ${[for (final n in pitchClassNames) n.padRight(3)].join()}',
+    );
+    line('');
+    line('  Press [q] or [Ctrl+C] to quit');
+    buf.write('\x1b[J');
 
     stdout.write(buf.toString());
   }
@@ -200,14 +264,14 @@ void main(List<String> args) async {
   void handleInput(List<int> codeUnits) {
     if (completer.isCompleted) return;
     switch (codeUnits) {
-      case [113] || [81]: // q/Q: exit
+      case [113] || [81] || [3]: // q/Q/Ctrl+C: exit
         completer.complete();
         return;
     }
   }
 
   render();
-  final stdinSub = stdin.listen(handleInput);
+  final stdinSub = inputStream.listen(handleInput);
   final renderTimer = Timer.periodic(
     const Duration(milliseconds: 50),
     (_) => render(),
@@ -217,12 +281,11 @@ void main(List<String> args) async {
     await completer.future;
   } finally {
     renderTimer.cancel();
-    stdin.lineMode = oldLineMode;
-    stdin.echoMode = oldEchoMode;
+    leaveTerminal();
     await stdinSub.cancel();
     await host.stopPlayback();
     await host.dispose();
-    stdout.write('\x1b[?25h\x1b[?1049l\nBye bye!\n');
+    stdout.write('\nBye bye!\n');
     exit(0);
   }
 }
@@ -480,5 +543,85 @@ class _PitchSmoother({
     if ((b >= a && b <= c) || (b <= a && b >= c)) return b;
 
     return c;
+  }
+}
+
+const _chromaBlocks = ['·', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+
+String _formatChromaBars(ChromaReading? reading) {
+  final buf = StringBuffer();
+  for (int pc = 0; pc < 12; pc++) {
+    final v = reading == null || reading.isSilent ? 0.0 : reading[pc];
+    final idx = (v * 8).round().clamp(0, 8);
+    buf.write('${_chromaBlocks[idx]}  ');
+  }
+  return buf.toString();
+}
+
+Future<String?> _pickInputDevice(
+  List<({String name, int inputChannels, int? sampleRate, bool isDefault})>
+  devices, {
+  required Stream<List<int>> input,
+}) async {
+  int selected = devices.indexWhere((d) => d.isDefault);
+  if (selected < 0) selected = 0;
+
+  void render() {
+    final buf = StringBuffer();
+    buf.write('\x1b[H');
+    void line(String text) => buf.writeln('$text\x1b[K');
+
+    line('  \x1b[1m\x1b[36m♫ Tuner\x1b[0m  —  Select Audio Input Device');
+    line('');
+    for (int i = 0; i < devices.length; i++) {
+      final d = devices[i];
+      final rate = d.sampleRate != null ? '${d.sampleRate} Hz, ' : '';
+      final meta = '\x1b[2m($rate${d.inputChannels} ch)\x1b[0m';
+      final defaultTag = d.isDefault ? ' \x1b[32m[default]\x1b[0m' : '';
+      if (i == selected) {
+        line('  \x1b[1m\x1b[36m▸ ${i + 1}. ${d.name}\x1b[0m$defaultTag $meta');
+      } else {
+        line('    \x1b[2m${i + 1}.\x1b[0m ${d.name}$defaultTag $meta');
+      }
+    }
+    line('');
+    line(
+      '  \x1b[36m[↑/↓]\x1b[0m Move  '
+      '\x1b[36m[1-${devices.length}]\x1b[0m Quick pick  '
+      '\x1b[36m[Enter]\x1b[0m Select  '
+      '\x1b[36m[Esc/q]\x1b[0m Quit',
+    );
+    buf.write('\x1b[J');
+    stdout.write(buf.toString());
+  }
+
+  final completer = Completer<String?>();
+  render();
+
+  final sub = input.listen((bytes) {
+    if (completer.isCompleted) return;
+    switch (bytes) {
+      case [3] || [27] || [113] || [81]: // Ctrl+C / Esc / q / Q
+        completer.complete(null);
+      case [13] || [10]: // Enter
+        completer.complete(devices[selected].name);
+      case [27, 91, 65] || [107] || [75]: // ↑ / k
+        selected = (selected - 1 + devices.length) % devices.length;
+        render();
+      case [27, 91, 66] || [106] || [74]: // ↓ / j
+        selected = (selected + 1) % devices.length;
+        render();
+      case [final n] when n >= 49 && n <= 57: // 1-9 quick pick
+        final idx = n - 49;
+        if (idx < devices.length) {
+          completer.complete(devices[idx].name);
+        }
+    }
+  });
+
+  try {
+    return await completer.future;
+  } finally {
+    await sub.cancel();
   }
 }
