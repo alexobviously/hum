@@ -220,7 +220,7 @@ class OnsetDetectorProcessor({
   static const double _slowTauSec = 0.10;
   static const double _fluxBaselineAlpha = 0.15;
   static const double _logCompression = 20.0;
-  static const double _spectralFloorRatio = 0.15;
+  static const double _spectralFloorRatio = 0.12;
 
   double _threshold = threshold;
   double _lockout = lockout;
@@ -407,14 +407,24 @@ class OnsetDetectorProcessor({
     double sumHfcLogMag = 0.0;
     double sumSq = 0.0;
 
-    // Log-compressed spectral flux: ln(1 + gamma * |X[k]|) compresses loud
-    // ringing fundamentals while boosting quiet new harmonics and pick attacks.
+    // Log-compressed SuperFlux (Böck & Widmer, DAFx-13):
+    // https://github.com/CPJKU/SuperFlux
+    // Compresses loud ringing fundamentals via ln(1 + gamma * |X[k]|) and
+    // subtracts the 3-bin neighborhood max of the previous frame so vibrato,
+    // string bends, and pitch drift do not cause false onset triggers.
+    double prevLeft = prev[0];
     for (int k = 1; k < specLen; k++) {
       final double m = mags[k];
       final double logM = math.log(1.0 + _logCompression * m);
-      final double diff = logM - prev[k];
+      final double prevMid = prev[k];
+      final double prevRight = k + 1 < specLen ? prev[k + 1] : prevMid;
+      double prevMax = prevMid > prevLeft ? prevMid : prevLeft;
+      if (prevRight > prevMax) prevMax = prevRight;
+
+      final double diff = logM - prevMax;
       final double freqWeight = k * invMaxBin;
 
+      prevLeft = prevMid;
       prev[k] = logM;
       sumLogMag += logM;
       sumHfcLogMag += logM * freqWeight;

@@ -269,6 +269,62 @@ void main() {
       });
     }
 
+    test('SuperFlux max-filter suppresses vibrato false triggers', () {
+      const sampleRate = 48000;
+      const vectorSize = 64;
+      // 1.0 s sustained note at 440 Hz with 5 Hz +/-35-cent vibrato.
+      const totalSamples = 48000;
+      const startSample = 1200;
+      final samples = Float32List(totalSamples);
+      double phase = 0.0;
+      for (int i = startSample; i < totalSamples; i++) {
+        final t = (i - startSample) / sampleRate;
+        final vibratoCents = 35.0 * math.sin(2.0 * math.pi * 5.0 * t);
+        final hz = 440.0 * math.pow(2.0, vibratoCents / 1200.0);
+        phase += hz / sampleRate;
+        samples[i] =
+            0.4 * math.sin(2.0 * math.pi * phase) +
+            0.2 * math.sin(4.0 * math.pi * phase);
+      }
+
+      for (final mode in [
+        OnsetMode.spectralFlux,
+        OnsetMode.hfc,
+        OnsetMode.hybrid,
+      ]) {
+        final host = SyncAudioHost(
+          context: const ProcessContext(
+            sampleRate: sampleRate,
+            vectorSize: vectorSize,
+          ),
+        );
+        final handle = host.loadBuffer(
+          AudioBuffer(channels: [samples], sampleRate: sampleRate),
+        );
+        final detector = SamplePlayer(buffer: handle).outlet.onsetDetector(
+          mode: mode,
+          threshold: 1.5,
+          lockout: 0.06,
+          minRms: 0.01,
+        );
+        expect(
+          host.setGraph(
+            root: Out(channels: [detector.audio, detector.trigger]),
+          ),
+          isEmpty,
+        );
+
+        int count = 0;
+        for (int b = 0; b < totalSamples ~/ vectorSize; b++) {
+          host.process();
+          for (int i = 0; i < vectorSize; i++) {
+            if (host.outputs[1][i] > 0.5) count++;
+          }
+        }
+        expect(count, equals(1), reason: 'mode=$mode');
+      }
+    });
+
     test('stays silent on silence', () {
       final host = SyncAudioHost(
         context: const ProcessContext(sampleRate: 48000, vectorSize: 64),
