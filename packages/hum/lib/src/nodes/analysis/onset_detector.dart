@@ -412,10 +412,16 @@ class OnsetDetectorProcessor({
     // Compresses loud ringing fundamentals via ln(1 + gamma * |X[k]|) and
     // subtracts the 3-bin neighborhood max of the previous frame so vibrato,
     // string bends, and pitch drift do not cause false onset triggers.
+    // Bins below `binFloor` are zeroed so broadband preamp/pickup hiss across
+    // hundreds of upper bins cannot accumulate into false flux while a string
+    // is ringing.
+    final double binFloor = _minRms * 0.25;
     double prevLeft = prev[0];
     for (int k = 1; k < specLen; k++) {
       final double m = mags[k];
-      final double logM = math.log(1.0 + _logCompression * m);
+      final double logM = m > binFloor
+          ? math.log(1.0 + _logCompression * (m - binFloor))
+          : 0.0;
       final double prevMid = prev[k];
       final double prevRight = k + 1 < specLen ? prev[k + 1] : prevMid;
       double prevMax = prevMid > prevLeft ? prevMid : prevLeft;
@@ -453,7 +459,7 @@ class OnsetDetectorProcessor({
 
     if (_lockoutRemaining == 0 && energy >= _minRms) {
       final double magFloor = modeMag * _spectralFloorRatio;
-      final double minFloor = math.log(1.0 + _logCompression * _minRms) * 0.5;
+      const double minFloor = 1e-3;
       final double floorBaseline = magFloor > minFloor ? magFloor : minFloor;
       final double baseline = _fluxBaseline > floorBaseline
           ? _fluxBaseline

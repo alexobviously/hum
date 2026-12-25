@@ -218,22 +218,30 @@ void main() {
       test('does not retrigger while an open string rings in $mode mode', () {
         const sampleRate = 48000;
         const vectorSize = 64;
-        // 1.5 s of a ringing low-E (82.4 Hz) guitar string with harmonics and
-        // realistic 2.5 Hz string beating after a single pluck at sample 1200.
+        // 1.5 s of a ringing low-E (82.4 Hz) guitar string with harmonics,
+        // realistic 2.5 Hz string beating, and -50 dB preamp noise floor after
+        // a single pluck at sample 1200.
         const totalSamples = 72000;
         const pluckSample = 1200;
+        final rng = math.Random(7);
         final samples = Float32List(totalSamples);
-        for (int i = pluckSample; i < totalSamples; i++) {
+        for (int i = 0; i < totalSamples; i++) {
+          final noise = (rng.nextDouble() * 2.0 - 1.0) * 0.003;
+          if (i < pluckSample) {
+            samples[i] = noise;
+            continue;
+          }
           final t = (i - pluckSample) / sampleRate;
           final env = math.exp(-t * 1.2);
           final beat = 1.0 + 0.08 * math.sin(2.0 * math.pi * 2.5 * t);
           samples[i] =
+              noise +
               env *
-              beat *
-              (0.5 * math.sin(2.0 * math.pi * 82.41 * t) +
-                  0.3 * math.sin(2.0 * math.pi * 164.81 * t) +
-                  0.15 * math.sin(2.0 * math.pi * 247.22 * t) +
-                  0.08 * math.sin(2.0 * math.pi * 329.63 * t));
+                  beat *
+                  (0.5 * math.sin(2.0 * math.pi * 82.41 * t) +
+                      0.3 * math.sin(2.0 * math.pi * 164.81 * t) +
+                      0.15 * math.sin(2.0 * math.pi * 247.22 * t) +
+                      0.08 * math.sin(2.0 * math.pi * 329.63 * t));
         }
 
         final host = SyncAudioHost(

@@ -1,0 +1,35 @@
+include: package:lints/recommended.yaml
+
+formatter:
+  trailing_commas: preserve
+
+linter:
+  rules:
+    always_declare_return_types: true
+    camel_case_types: true
+    cancel_subscriptions: true
+    combinators_ordering: true
+    constant_identifier_names: true
+    directives_ordering: true
+    empty_container_bodies: true
+    implicit_call_tearoffs: true
+    initialize_in_field_declaration: true
+    library_private_types_in_public_api: false
+    noop_primitive_operations: true
+    prefer_const_constructors: true
+    prefer_final_fields: true
+    prefer_final_locals: true
+    prefer_single_quotes: true
+    require_trailing_commas: true
+    sort_pub_dependencies: true
+    strict_top_level_inference: true
+    unawaited_futures: true
+    unnecessary_async: true
+    unnecessary_const_in_enum_constructor: true
+    unnecessary_lambdas: true
+    unnecessary_primary_constructor_body: true
+    unnecessary_to_list_in_spreads: true
+    use_null_aware_elements: true
+    use_declaring_parameters: true
+    use_super_parameters: true
+    use_truncating_division: true
