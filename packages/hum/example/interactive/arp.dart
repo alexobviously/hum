@@ -63,12 +63,47 @@ void main(List<String> args) async {
   final context = ProcessContext(sampleRate: sr, vectorSize: vs);
   final host = await IsolateAudioHost.spawn(context: context);
   int currentScaleIndex = 0;
+  bool showSpectrum = true;
   final synth = Synth(
     scale: availableScales[currentScaleIndex].take(10),
     activeSteps: {for (int i = 0; i < 10; i++) i: true},
   );
 
-  void updateGraph() => host.setGraph(root: synth.buildGraph());
+  final spectrumBallistics = SpectrumBallistics(
+    config: const SpectrumBallisticsConfig(
+      bandCount: 40,
+      minFrequency: 40.0,
+      maxFrequency: 16000.0,
+      minDb: -66.0,
+      maxDb: 0.0,
+      tiltDbPerOctave: 3.0,
+      attackSeconds: 0.015,
+      releaseDbPerSec: 32.0,
+      peakHoldSeconds: 0.8,
+      peakHoldDecayDbPerSec: 24.0,
+    ),
+  );
+  StreamSubscription<SpectrumReading>? spectrumSub;
+
+  void updateGraph() {
+    final graph = synth.buildGraph();
+    host.setGraph(
+      root: graph.root,
+      taps: showSpectrum ? [graph.analyser] : const [],
+    );
+
+    if (showSpectrum) {
+      if (spectrumSub == null) {
+        final channel = graph.analyser.telemetry(host);
+        spectrumSub = channel?.stream.listen(spectrumBallistics.ingest);
+      }
+    } else {
+      unawaited(spectrumSub?.cancel());
+      spectrumSub = null;
+      spectrumBallistics.reset();
+    }
+  }
+
   updateGraph();
 
   await host.startPlayback(output: output);
@@ -106,6 +141,9 @@ void main(List<String> args) async {
     line('${'(a/z) Sine'.padRight(24)}${_levelToBar(synth.sineLevel)}');
     line('${'(s/x) Square'.padRight(24)}${_levelToBar(synth.squareLevel)}');
     line('${'(d/c) Saw'.padRight(24)}${_levelToBar(synth.sawLevel)}');
+    line(
+      '${'(v)   Spectrum'.padRight(24)}${showSpectrum ? 'on' : 'off (omitted from taps)'}',
+    );
 
     line('');
     line('Press number keys to toggle steps');
@@ -115,8 +153,17 @@ void main(List<String> args) async {
         for (int i = 0; i < synth.scale.length; i++) synth.isStepActive(i) ? synth.scale[i].name.padRight(2) : '..',
       ])} ]',
     );
+
+    if (showSpectrum) {
+      line('');
+      for (final row in _renderSpectrum(spectrumBallistics, rows: 7)) {
+        line(row);
+      }
+    }
+
     line('');
     line('Press [q] or [Ctrl+C] to quit');
+    buf.write('\x1b[J'); // Clear any leftover rows below
 
     stdout.write(buf.toString());
   }
@@ -172,11 +219,25 @@ void main(List<String> args) async {
       case [109]: // m: cycle scale mode
         currentScaleIndex = (currentScaleIndex + 1) % availableScales.length;
         synth.scale = availableScales[currentScaleIndex].take(10);
+      case [118] || [86]: // v/V: toggle spectrum analyser tap
+        showSpectrum = !showSpectrum;
     }
 
-    render();
     updateGraph();
+    render();
   }
+
+  final frameWatch = Stopwatch()..start();
+  int lastFrameMicros = 0;
+  final renderTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
+    if (completer.isCompleted || !showSpectrum) return;
+    final now = frameWatch.elapsedMicroseconds;
+    final dt = (now - lastFrameMicros) / 1000000.0;
+    lastFrameMicros = now;
+    if (spectrumBallistics.tick(dt)) {
+      render();
+    }
+  });
 
   render();
   final stdinSub = stdin.listen(handleInput);
@@ -184,6 +245,8 @@ void main(List<String> args) async {
   try {
     await completer.future;
   } finally {
+    renderTimer.cancel();
+    await spectrumSub?.cancel();
     stdin.lineMode = oldLineMode;
     stdin.echoMode = oldEchoMode;
     await stdinSub.cancel();
@@ -225,7 +288,7 @@ class Synth({
       if (activeSteps[i] ?? false) scale[i],
   ];
 
-  TerminalNode buildGraph() {
+  ({TerminalNode root, SpectrumAnalyser analyser}) buildGraph() {
     final notes = activeNotes;
     final tempo = Tempo(bpm);
     final clock = Clock(
@@ -286,9 +349,72 @@ class Synth({
     );
 
     final reverb = Freeverb.mono(input: delay.outlet);
+    final analyser = SpectrumAnalyser.stereo(
+      left: reverb.left,
+      right: reverb.right,
+      fftSize: 2048,
+      hopSize: 512,
+    );
 
-    return Out(channels: reverb.outlets);
+    return (root: Out(channels: reverb.outlets), analyser: analyser);
   }
+}
+
+const _blocks = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+
+List<String> _renderSpectrum(SpectrumBallistics ballistics, {int rows = 7}) {
+  final levels = ballistics.levels;
+  final peaks = ballistics.peakHold;
+  final count = ballistics.bandCount;
+  final lines = <String>[];
+
+  for (int row = rows - 1; row >= 0; row--) {
+    final rowBuf = StringBuffer('  ');
+    final color = switch (row) {
+      final r when r >= rows - 1 => '\x1b[31m', // red top
+      final r when r >= rows - 2 => '\x1b[33m', // yellow upper
+      _ => '\x1b[36m', // cyan body
+    };
+    rowBuf.write(color);
+
+    for (int b = 0; b < count; b++) {
+      final levelRows = levels[b] * rows;
+      final peakRow = (peaks[b] * rows).floor();
+      if (levelRows >= row + 1) {
+        rowBuf.write('█');
+      } else if (levelRows > row) {
+        final frac = ((levelRows - row) * 8).round().clamp(1, 8);
+        rowBuf.write(_blocks[frac]);
+      } else if (peaks[b] > 0.0 && peakRow.clamp(0, rows - 1) == row) {
+        rowBuf.write('\x1b[97m▁$color');
+      } else {
+        rowBuf.write(' ');
+      }
+    }
+    rowBuf.write('\x1b[0m');
+    lines.add(rowBuf.toString());
+  }
+
+  // Frequency axis ticks matching the 40..16kHz log span.
+  final axis = StringBuffer('  ');
+  const labels = [
+    (0, '40Hz'),
+    (10, '180'),
+    (20, '800'),
+    (30, '3.6k'),
+    (36, '16k'),
+  ];
+  int col = 0;
+  for (final (pos, text) in labels) {
+    if (pos > col) {
+      axis.write(' ' * (pos - col));
+      col = pos;
+    }
+    axis.write(text);
+    col += text.length;
+  }
+  lines.add('\x1b[2m$axis\x1b[0m');
+  return lines;
 }
 
 String _levelToBar(double level) => [
