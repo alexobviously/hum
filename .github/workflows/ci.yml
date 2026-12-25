@@ -22,6 +22,19 @@ jobs:
       - name: Install Linux audio development headers (ALSA)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
 
+      # Runners don't have sound cards, which is fine, but it creates a bunch of noise
+      # in the logs. This just creates a dummy device to prevent the log spam.
+      - name: Configure dummy ALSA device
+        run: |
+          cat <<'EOF' > ~/.asoundrc
+          pcm.!default {
+            type null
+          }
+          ctl.!default {
+            type null
+          }
+          EOF
+
       - name: Setup Rust toolchain
         # This is master for the action, not rust master
         uses: dtolnay/rust-toolchain@master
