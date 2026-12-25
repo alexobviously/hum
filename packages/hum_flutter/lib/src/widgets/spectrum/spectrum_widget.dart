@@ -3,7 +3,7 @@ import 'package:hum/hum.dart';
 
 import 'spectrum_painter.dart';
 import 'spectrum_style.dart';
-import 'telemetry_canvas.dart';
+import '../telemetry_canvas.dart';
 
 /// Custom painter factory escape hatch for [SpectrumWidget].
 typedef SpectrumPainterBuilder = CustomPainter Function(

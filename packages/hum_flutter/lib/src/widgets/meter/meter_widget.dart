@@ -3,7 +3,7 @@ import 'package:hum/hum.dart';
 
 import 'meter_painter.dart';
 import 'meter_style.dart';
-import 'telemetry_canvas.dart';
+import '../telemetry_canvas.dart';
 
 /// Custom painter factory escape hatch for [MeterWidget].
 typedef MeterPainterBuilder = CustomPainter Function(
