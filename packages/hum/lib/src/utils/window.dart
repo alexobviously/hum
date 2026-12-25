@@ -189,7 +189,9 @@ Float64List createWindow(
   if (length < 0) {
     throw ArgumentError.value(length, 'length', 'must be non-negative');
   }
+
   final out = Float64List(length);
+
   fillWindow(out, type, periodic: periodic);
   return out;
 }
@@ -199,10 +201,12 @@ Float64List createWindow(
 double windowCoherentGain(Float64List window) {
   final int n = window.length;
   if (n == 0) return 0.0;
+
   double sum = 0.0;
   for (int i = 0; i < n; i++) {
     sum += window[i];
   }
+
   return sum / n;
 }
 
@@ -214,11 +218,13 @@ double windowCoherentGain(Float64List window) {
 double windowEnergyGain(Float64List window) {
   final int n = window.length;
   if (n == 0) return 0.0;
+
   double sumSq = 0.0;
   for (int i = 0; i < n; i++) {
     final double w = window[i];
     sumSq += w * w;
   }
+
   return sumSq / n;
 }
 
@@ -227,11 +233,13 @@ double windowEnergyGain(Float64List window) {
 /// Throws [ArgumentError] if `data.length != window.length`.
 void applyWindow(Float64List window, Float64List data) {
   final int n = window.length;
+
   if (data.length != n) {
     throw ArgumentError(
       'Data length (${data.length}) must match window length ($n).',
     );
   }
+
   for (int i = 0; i < n; i++) {
     data[i] *= window[i];
   }
