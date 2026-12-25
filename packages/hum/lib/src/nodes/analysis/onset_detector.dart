@@ -114,17 +114,20 @@ class OnsetDetector({
 
   /// FFT size in samples for spectral modes ([OnsetMode.spectralFlux],
   /// [OnsetMode.hfc], [OnsetMode.hybrid]). Ignored in [OnsetMode.energy] mode.
-  final int fftSize = 512,
+  ///
+  /// Defaults to `1024` (~21 ms at 48 kHz).
+  final int fftSize = 1024,
 
-  /// Hop interval in samples for spectral modes (defaults to `fftSize ~/ 4`).
-  /// Ignored in [OnsetMode.energy] mode.
+  /// Hop interval in samples for spectral modes (defaults to `128`, or
+  /// `fftSize ~/ 4` when `fftSize < 512`). Ignored in [OnsetMode.energy] mode.
   final int? hopSize,
 
   /// Window function applied prior to the FFT in spectral modes.
   final WindowFunction window = .hann,
 }) extends AudioNode<OnsetDetectorProcessor> with TelemetryNode<OnsetReading> {
   /// Resolved hop size in samples for spectral modes.
-  int get effectiveHopSize => hopSize ?? (fftSize >= 4 ? fftSize >> 2 : 1);
+  int get effectiveHopSize =>
+      hopSize ?? (fftSize >= 512 ? 128 : (fftSize >= 4 ? fftSize >> 2 : 1));
 
   @override
   List<Inlet> get inlets => [Inlet(node: this, index: 0, source: input)];
@@ -209,14 +212,15 @@ class OnsetDetectorProcessor({
   double threshold = 1.5,
   double lockout = 0.05,
   double minRms = 0.01,
-  final int fftSize = 512,
+  final int fftSize = 1024,
   int hopSize = 128,
   final WindowFunction window = .hann,
 }) implements TelemetryProcessor {
-  static const double _fastAttackSec = 0.0015;
-  static const double _fastReleaseSec = 0.015;
-  static const double _slowTauSec = 0.08;
+  static const double _fastTauSec = 0.005;
+  static const double _slowTauSec = 0.10;
   static const double _fluxBaselineAlpha = 0.15;
+  static const double _logCompression = 20.0;
+  static const double _spectralFloorRatio = 0.15;
 
   double _threshold = threshold;
   double _lockout = lockout;
@@ -244,8 +248,7 @@ class OnsetDetectorProcessor({
   );
 
   int _cachedSampleRate = 0;
-  double _fastAttackCoeff = 0.0;
-  double _fastReleaseCoeff = 0.0;
+  double _fastCoeff = 0.0;
   double _slowCoeff = 0.0;
   int _lockoutLength = 0;
 
@@ -297,8 +300,7 @@ class OnsetDetectorProcessor({
   void _ensureSampleRate(int sampleRate) {
     if (_cachedSampleRate == sampleRate) return;
     _cachedSampleRate = sampleRate;
-    _fastAttackCoeff = 1.0 - math.exp(-1.0 / (_fastAttackSec * sampleRate));
-    _fastReleaseCoeff = 1.0 - math.exp(-1.0 / (_fastReleaseSec * sampleRate));
+    _fastCoeff = 1.0 - math.exp(-1.0 / (_fastTauSec * sampleRate));
     _slowCoeff = 1.0 - math.exp(-1.0 / (_slowTauSec * sampleRate));
     _lockoutLength = (_lockout * sampleRate).round();
   }
@@ -339,8 +341,7 @@ class OnsetDetectorProcessor({
     double fast = _fastEnv;
     double slow = _slowEnv;
     int lockout = _lockoutRemaining;
-    final double fastAtk = _fastAttackCoeff;
-    final double fastRel = _fastReleaseCoeff;
+    final double fastAlpha = _fastCoeff;
     final double slowAlpha = _slowCoeff;
     final double threshold = _threshold;
     final double minRms = _minRms;
@@ -349,11 +350,15 @@ class OnsetDetectorProcessor({
       final double s = input[i];
       final double abs = s < 0.0 ? -s : s;
 
-      final double fastCoeff = abs > fast ? fastAtk : fastRel;
-      fast += (abs - fast) * fastCoeff;
+      // Both envelopes use symmetric EMAs so a steady ringing tone converges
+      // to ratio == 1.0 (and a decaying string stays < 1.0) without retriggering.
+      fast += (abs - fast) * fastAlpha;
 
       if (lockout > 0) {
         lockout--;
+        // Track the attack peak during lockout so the same note cannot
+        // double-trigger the instant lockout expires.
+        if (slow < fast) slow = fast;
       } else if (fast >= minRms) {
         final double baseline = slow > minRms * 0.25 ? slow : minRms * 0.25;
         final double ratio = fast / baseline;
@@ -361,6 +366,7 @@ class OnsetDetectorProcessor({
           if (trigOut != null) trigOut[i] = 1.0;
           _recordOnset(context, i, ratio);
           lockout = _lockoutLength;
+          if (slow < fast) slow = fast;
         }
       }
 
@@ -397,18 +403,26 @@ class OnsetDetectorProcessor({
 
     double flux = 0.0;
     double hfc = 0.0;
+    double sumLogMag = 0.0;
+    double sumHfcLogMag = 0.0;
     double sumSq = 0.0;
 
+    // Log-compressed spectral flux: ln(1 + gamma * |X[k]|) compresses loud
+    // ringing fundamentals while boosting quiet new harmonics and pick attacks.
     for (int k = 1; k < specLen; k++) {
       final double m = mags[k];
-      final double diff = m - prev[k];
+      final double logM = math.log(1.0 + _logCompression * m);
+      final double diff = logM - prev[k];
+      final double freqWeight = k * invMaxBin;
 
-      prev[k] = m;
+      prev[k] = logM;
+      sumLogMag += logM;
+      sumHfcLogMag += logM * freqWeight;
       sumSq += m * m;
 
       if (diff > 0.0) {
         flux += diff;
-        hfc += diff * (k * invMaxBin);
+        hfc += diff * freqWeight;
       }
     }
 
@@ -420,9 +434,17 @@ class OnsetDetectorProcessor({
       .hybrid => 0.5 * flux + hfc,
       .energy => 0.0,
     };
+    final double modeMag = switch (mode) {
+      .spectralFlux => sumLogMag,
+      .hfc => sumHfcLogMag * 2.0,
+      .hybrid => 0.5 * sumLogMag + sumHfcLogMag,
+      .energy => 0.0,
+    };
 
     if (_lockoutRemaining == 0 && energy >= _minRms) {
-      final double floorBaseline = _minRms * 0.5;
+      final double magFloor = modeMag * _spectralFloorRatio;
+      final double minFloor = math.log(1.0 + _logCompression * _minRms) * 0.5;
+      final double floorBaseline = magFloor > minFloor ? magFloor : minFloor;
       final double baseline = _fluxBaseline > floorBaseline
           ? _fluxBaseline
           : floorBaseline;
@@ -432,6 +454,7 @@ class OnsetDetectorProcessor({
         if (trigOut != null) trigOut[n - 1] = 1.0;
         _recordOnset(context, n - 1, ratio);
         _lockoutRemaining = _lockoutLength;
+        if (_fluxBaseline < novelty) _fluxBaseline = novelty;
       }
     }
 
@@ -477,7 +500,7 @@ extension OnsetDetectorExtension on Outlet {
     double threshold = 1.5,
     double lockout = 0.05,
     double minRms = 0.01,
-    int fftSize = 512,
+    int fftSize = 1024,
     int? hopSize,
     WindowFunction window = .hann,
   }) => OnsetDetector(

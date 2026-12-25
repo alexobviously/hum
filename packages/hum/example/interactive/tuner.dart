@@ -173,17 +173,42 @@ void main(List<String> args) async {
     minRms: (-54).db,
   );
 
-  final diagnostics = host.setGraph(
-    taps: [meter, yin, autocorrelation, chroma],
-  );
+  OnsetMode onsetMode = .hybrid;
+  double onsetThreshold = 1.5;
+  OnsetReading? lastOnset;
+  DateTime? lastOnsetAt;
+  StreamSubscription<OnsetReading>? onsetSub;
+  OnsetDetector? activeOnset;
 
-  if (diagnostics.isNotEmpty) {
-    leaveTerminal();
-    for (final d in diagnostics) {
-      stdout.writeln(d);
+  void applyGraph() {
+    final onset = activeOnset = OnsetDetector(
+      input: hpf,
+      mode: onsetMode,
+      threshold: onsetThreshold,
+      lockout: 0.06,
+      minRms: (-48).db,
+    );
+
+    final diagnostics = host.setGraph(
+      taps: [meter, yin, autocorrelation, chroma, onset],
+    );
+
+    if (diagnostics.isNotEmpty) {
+      leaveTerminal();
+      for (final d in diagnostics) {
+        stdout.writeln(d);
+      }
+      exit(1);
     }
-    exit(1);
+
+    unawaited(onsetSub?.cancel());
+    onsetSub = host.telemetryOf(onset)!.stream.listen((reading) {
+      lastOnset = reading;
+      lastOnsetAt = DateTime.now();
+    });
   }
+
+  applyGraph();
 
   final meterTelemetry = host.telemetryOf(meter)!;
   final yinTelemetry = host.telemetryOf(yin)!;
@@ -255,7 +280,22 @@ void main(List<String> args) async {
       '             ${[for (final n in pitchClassNames) n.padRight(3)].join()}',
     );
     line('');
-    line('  Press [q] or [Ctrl+C] to quit');
+
+    final onset = lastOnset;
+    final flashing =
+        lastOnsetAt != null &&
+        DateTime.now().difference(lastOnsetAt!) <
+            const Duration(milliseconds: 150);
+    final dot = flashing ? '\x1b[1m\x1b[32m●\x1b[0m' : '\x1b[2m○\x1b[0m';
+    final onsetInfo = onset != null
+        ? '#${onset.count} (${onset.strength.toStringAsFixed(1)}x)'
+        : '--';
+    line(
+      '  Onset:     $dot $onsetInfo  '
+      '\x1b[2m[${onsetMode.name}, thr ${onsetThreshold.toStringAsFixed(2)}]\x1b[0m',
+    );
+    line('');
+    line('  Press [m] onset mode, [+/-] threshold, [q] or [Ctrl+C] to quit');
     buf.write('\x1b[J');
 
     stdout.write(buf.toString());
@@ -267,6 +307,35 @@ void main(List<String> args) async {
       case [113] || [81] || [3]: // q/Q/Ctrl+C: exit
         completer.complete();
         return;
+      case [109] || [77]: // m/M: cycle onset detection mode
+        onsetMode =
+            OnsetMode.values[(onsetMode.index + 1) % OnsetMode.values.length];
+        lastOnset = null;
+        lastOnsetAt = null;
+        applyGraph();
+        render();
+      case [61] || [43]: // = / +: higher threshold (less sensitive)
+        onsetThreshold = (onsetThreshold + 0.1).clamp(0.5, 5.0);
+        if (activeOnset case final node?) {
+          host.update(node, (
+            threshold: onsetThreshold,
+            lockout: null,
+            minRms: null,
+            hopSize: null,
+          ));
+        }
+        render();
+      case [45] || [95]: // - / _: lower threshold (more sensitive)
+        onsetThreshold = (onsetThreshold - 0.1).clamp(0.5, 5.0);
+        if (activeOnset case final node?) {
+          host.update(node, (
+            threshold: onsetThreshold,
+            lockout: null,
+            minRms: null,
+            hopSize: null,
+          ));
+        }
+        render();
     }
   }
 
@@ -281,6 +350,7 @@ void main(List<String> args) async {
     await completer.future;
   } finally {
     renderTimer.cancel();
+    await onsetSub?.cancel();
     leaveTerminal();
     await stdinSub.cancel();
     await host.stopPlayback();

@@ -214,6 +214,61 @@ void main() {
       expect(count, equals(1));
     });
 
+    for (final mode in OnsetMode.values) {
+      test('does not retrigger while an open string rings in $mode mode', () {
+        const sampleRate = 48000;
+        const vectorSize = 64;
+        // 1.5 s of a ringing low-E (82.4 Hz) guitar string with harmonics and
+        // realistic 2.5 Hz string beating after a single pluck at sample 1200.
+        const totalSamples = 72000;
+        const pluckSample = 1200;
+        final samples = Float32List(totalSamples);
+        for (int i = pluckSample; i < totalSamples; i++) {
+          final t = (i - pluckSample) / sampleRate;
+          final env = math.exp(-t * 1.2);
+          final beat = 1.0 + 0.08 * math.sin(2.0 * math.pi * 2.5 * t);
+          samples[i] =
+              env *
+              beat *
+              (0.5 * math.sin(2.0 * math.pi * 82.41 * t) +
+                  0.3 * math.sin(2.0 * math.pi * 164.81 * t) +
+                  0.15 * math.sin(2.0 * math.pi * 247.22 * t) +
+                  0.08 * math.sin(2.0 * math.pi * 329.63 * t));
+        }
+
+        final host = SyncAudioHost(
+          context: const ProcessContext(
+            sampleRate: sampleRate,
+            vectorSize: vectorSize,
+          ),
+        );
+        final handle = host.loadBuffer(
+          AudioBuffer(channels: [samples], sampleRate: sampleRate),
+        );
+        final detector = SamplePlayer(buffer: handle).outlet.onsetDetector(
+          mode: mode,
+          threshold: 1.8,
+          lockout: 0.06,
+          minRms: 0.01,
+        );
+        expect(
+          host.setGraph(
+            root: Out(channels: [detector.audio, detector.trigger]),
+          ),
+          isEmpty,
+        );
+
+        int count = 0;
+        for (int b = 0; b < totalSamples ~/ vectorSize; b++) {
+          host.process();
+          for (int i = 0; i < vectorSize; i++) {
+            if (host.outputs[1][i] > 0.5) count++;
+          }
+        }
+        expect(count, equals(1), reason: 'mode=$mode');
+      });
+    }
+
     test('stays silent on silence', () {
       final host = SyncAudioHost(
         context: const ProcessContext(sampleRate: 48000, vectorSize: 64),
