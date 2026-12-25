@@ -107,3 +107,4 @@ export 'src/nodes/utils/tah.dart';
 export 'src/utils/deep_equality.dart';
 export 'src/utils/delay_utils.dart';
 export 'src/utils/simd.dart';
+export 'src/utils/window.dart';

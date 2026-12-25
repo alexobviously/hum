@@ -1,3 +1,6 @@
+## 0.1.8
+* `WindowFunction` enum and some helpers for filling windows with common window functions in `utils/window.dart`.
+
 ## 0.1.7
 * `AudioBus`: system for sending and receiving signals across block boundaries for e.g. feedback loops. Write to a `BusSend` and read from `BusReceive` (with the same bus ID) in different parts of the graph.
 * Pipe-based DSL (`package:hum/dsl.dart`) for building audio graphs with `>>`, `>>>`, `|`, and arithmetic operators.
