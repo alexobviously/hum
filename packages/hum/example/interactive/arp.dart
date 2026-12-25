@@ -84,6 +84,13 @@ void main(List<String> args) async {
     ),
   );
   StreamSubscription<SpectrumReading>? spectrumSub;
+  double avgLoadPct = 0.0;
+  double peakLoadPct = 0.0;
+  double avgMicros = 0.0;
+  double budgetMicros = 0.0;
+  int totalOverruns = 0;
+  bool hasStats = false;
+  int lastStatsRenderMicros = 0;
 
   void updateGraph() {
     final graph = synth.buildGraph();
@@ -124,6 +131,14 @@ void main(List<String> args) async {
         buf.writeln('$text\x1b[K'); // Clear line to the right
 
     line('♫♫♫♫♫ ARPEGGIATOR [$player]');
+    if (hasStats) {
+      line(
+        '\x1b[2mDSP: avg ${avgLoadPct.toStringAsFixed(1)}%  '
+        'peak ${peakLoadPct.toStringAsFixed(1)}%  '
+        '(${avgMicros.toStringAsFixed(0)}/${budgetMicros.toStringAsFixed(0)} us)  '
+        'overruns $totalOverruns\x1b[0m',
+      );
+    }
     line('');
     final scaleName =
         '${availableScales[currentScaleIndex].root.name} ${availableScales[currentScaleIndex].pattern.name}';
@@ -229,12 +244,39 @@ void main(List<String> args) async {
 
   final frameWatch = Stopwatch()..start();
   int lastFrameMicros = 0;
+
+  final statsSub = host.stats.listen((s) {
+    if (!hasStats) {
+      avgLoadPct = s.avgPercent;
+      peakLoadPct = s.peakPercent;
+      avgMicros = s.avgBlockMicros;
+      hasStats = true;
+    } else {
+      avgLoadPct += (s.avgPercent - avgLoadPct) * 0.2;
+      peakLoadPct = s.peakPercent > peakLoadPct
+          ? s.peakPercent
+          : peakLoadPct * 0.92;
+      avgMicros += (s.avgBlockMicros - avgMicros) * 0.2;
+    }
+    budgetMicros = s.budgetMicros;
+    totalOverruns += s.overruns;
+  });
+
   final renderTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
-    if (completer.isCompleted || !showSpectrum) return;
+    if (completer.isCompleted) return;
     final now = frameWatch.elapsedMicroseconds;
     final dt = (now - lastFrameMicros) / 1000000.0;
     lastFrameMicros = now;
-    if (spectrumBallistics.tick(dt)) {
+
+    bool shouldRender = false;
+    if (showSpectrum && spectrumBallistics.tick(dt)) {
+      shouldRender = true;
+    }
+    if (hasStats && now - lastStatsRenderMicros >= 200000) {
+      lastStatsRenderMicros = now;
+      shouldRender = true;
+    }
+    if (shouldRender) {
       render();
     }
   });
@@ -246,6 +288,7 @@ void main(List<String> args) async {
     await completer.future;
   } finally {
     renderTimer.cancel();
+    await statsSub.cancel();
     await spectrumSub?.cancel();
     stdin.lineMode = oldLineMode;
     stdin.echoMode = oldEchoMode;
