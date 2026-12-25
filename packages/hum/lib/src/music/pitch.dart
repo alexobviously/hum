@@ -62,7 +62,8 @@ double noteToHz(String note, [double a4 = 440.0]) {
   return midiToHz(noteToMidi(note), a4);
 }
 
-const List<String> _sharpNoteNames = [
+/// Standard 12-TET pitch class names (`0 = C` through `11 = B`) using sharps.
+const List<String> pitchClassNames = [
   'C', 'C#', 'D', 'D#', 'E', 'F', //
   'F#', 'G', 'G#', 'A', 'A#', 'B',
 ];
@@ -78,7 +79,7 @@ const List<String> _flatNoteNames = [
 String midiToNote(int midiNote, {bool useSharps = true}) {
   final octave = (midiNote ~/ 12) - 1;
   final semitone = ((midiNote % 12) + 12) % 12;
-  final names = useSharps ? _sharpNoteNames : _flatNoteNames;
+  final names = useSharps ? pitchClassNames : _flatNoteNames;
   return '${names[semitone]}$octave';
 }
 

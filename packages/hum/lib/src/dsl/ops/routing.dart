@@ -117,6 +117,36 @@ Stage spectrum({
   ),
 );
 
+/// Pass-through 12-bin [ChromaAnalyser] stage.
+///
+/// Preserves all input channels while folding their mono mixdown into 12
+/// pitch-class bins (`C` through `B`). Pair with [tap] to capture the
+/// [ChromaAnalyser] node mid-chain:
+/// ```dart
+/// ChromaAnalyser? ch;
+/// final graph = synth >> chroma() >> tap<ChromaAnalyser>((n) => ch = n) >>> out;
+/// ```
+Stage chroma({
+  int fftSize = 4096,
+  int? hopSize,
+  WindowFunction window = .hann,
+  double minFrequency = 65.0,
+  double maxFrequency = 2000.0,
+  double a4 = 440.0,
+  double minRms = 0.005,
+}) => Stage.channels(
+  (ch) => ChromaAnalyser(
+    inputs: ch,
+    fftSize: fftSize,
+    hopSize: hopSize,
+    window: window,
+    minFrequency: minFrequency,
+    maxFrequency: maxFrequency,
+    a4: a4,
+    minRms: minRms,
+  ),
+);
+
 /// Pass-through [Stage] that invokes [onNode] with the upstream [AudioNode]
 /// of type [T] as a signal flows through a pipe.
 ///

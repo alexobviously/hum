@@ -206,37 +206,27 @@ class SpectrumAnalyserProcessor({
   int hopSize = 256,
   final WindowFunction window = .hann,
 }) implements TelemetryProcessor {
-  int _hopSize = hopSize;
+  final SpectralFramer _framer = SpectralFramer(
+    numChannels: numChannels,
+    fftSize: fftSize,
+    hopSize: hopSize,
+    window: window,
+  );
 
-  final Fft _fft = Fft(fftSize);
-  final Float64List _windowCoeffs = Float64List(fftSize);
-  late final double _coherentGain;
-  final Float32List _ring = Float32List(fftSize);
-  final Float64List _re = Float64List(fftSize);
-  final Float64List _im = Float64List(fftSize);
-  late final Float32List _magnitudes = Float32List(_fft.spectrumLength);
-
-  int _writeIdx = 0;
-  int _samplesReceived = 0;
-  int _hopCount = 0;
   int _lastSampleRate = 0;
   bool _hasNewFrame = false;
 
-  this {
-    _coherentGain = fillWindow(_windowCoeffs, window, periodic: true);
-  }
-
   /// Latest normalized linear magnitude spectrum (`fftSize ~/ 2 + 1` bins).
-  Float32List get magnitudes => _magnitudes;
+  Float32List get magnitudes => _framer.magnitudes;
 
   @override
-  int get telemetryLength => _magnitudes.length + 1;
+  int get telemetryLength => _framer.spectrumLength + 1;
 
   @override
   void update(Object params) {
     if (params case final SpectrumAnalyserParams p) {
       if (p.hopSize != null && p.hopSize! > 0) {
-        _hopSize = p.hopSize!;
+        _framer.hopSize = p.hopSize!;
       }
     }
   }
@@ -247,82 +237,18 @@ class SpectrumAnalyserProcessor({
     List<Float32List> inputs,
     List<Float32List> outputs,
   ) {
-    final int n = context.vectorSize;
-
-    // Pass-through all channels untouched.
-    for (int ch = 0; ch < numChannels; ch++) {
-      final inp = inputs[ch];
-      final out = outputs[ch];
-      if (!identical(out, inp)) {
-        out.setRange(0, n, inp);
-      }
+    if (_framer.pushBlock(inputs, outputs, context.vectorSize)) {
+      _lastSampleRate = context.sampleRate;
+      _hasNewFrame = true;
     }
-
-    // Push mono (or averaged multi-channel) samples into the ring buffer.
-    final int mask = fftSize - 1;
-    final ring = _ring;
-    int writeIdx = _writeIdx;
-
-    if (numChannels == 1) {
-      final inp = inputs[0];
-      for (int i = 0; i < n; i++) {
-        ring[writeIdx] = inp[i];
-        writeIdx = (writeIdx + 1) & mask;
-      }
-    } else {
-      final double invCh = 1.0 / numChannels;
-      for (int i = 0; i < n; i++) {
-        double sum = 0.0;
-        for (int ch = 0; ch < numChannels; ch++) {
-          sum += inputs[ch][i];
-        }
-        ring[writeIdx] = sum * invCh;
-        writeIdx = (writeIdx + 1) & mask;
-      }
-    }
-    _writeIdx = writeIdx;
-
-    if (_samplesReceived < fftSize) {
-      _samplesReceived += n;
-    }
-
-    // Trigger windowed FFT analysis on hop boundaries once the buffer is full.
-    _hopCount += n;
-    if (_hopCount >= _hopSize) {
-      _hopCount %= _hopSize;
-      if (_samplesReceived >= fftSize) {
-        _lastSampleRate = context.sampleRate;
-        _analyse();
-      }
-    }
-  }
-
-  void _analyse() {
-    final int n = fftSize;
-    final int writeIdx = _writeIdx;
-    final int tailLen = n - writeIdx;
-    final ring = _ring;
-    final win = _windowCoeffs;
-    final re = _re;
-
-    // Fused ring-buffer unroll + window multiplication (oldest sample first).
-    for (int i = 0; i < tailLen; i++) {
-      re[i] = ring[writeIdx + i] * win[i];
-    }
-    for (int i = 0; i < writeIdx; i++) {
-      re[tailLen + i] = ring[i] * win[tailLen + i];
-    }
-
-    _fft.forwardReal(re, _im);
-    _fft.magnitudes(re, _im, _magnitudes, coherentGain: _coherentGain);
-    _hasNewFrame = true;
   }
 
   @override
   bool writeTelemetry(Float32List out, int offset) {
     if (!_hasNewFrame) return false;
+    final mags = _framer.magnitudes;
     out[offset] = _lastSampleRate.toDouble();
-    out.setRange(offset + 1, offset + 1 + _magnitudes.length, _magnitudes);
+    out.setRange(offset + 1, offset + 1 + mags.length, mags);
     _hasNewFrame = false;
     return true;
   }
