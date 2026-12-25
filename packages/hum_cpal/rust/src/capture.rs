@@ -701,12 +701,36 @@ mod tests {
     #[test]
     fn rejects_mismatched_channel_or_sample_rate() {
         let host = cpal::default_host();
-        if host.default_input_device().is_none() {
+        let Some(device) = host.default_input_device() else {
             return;
-        }
+        };
 
         assert!(HumCaptureHandle::create(None, 48000, 99, 1024, 0).is_err());
-        assert!(HumCaptureHandle::create(None, 12345, 1, 1024, 0).is_err());
+
+        // Pick a sample rate outside every supported range on this device
+        // (virtual backends like ALSA `null` or PipeWire can accept arbitrary
+        // intermediate rates such as 12345 Hz).
+        if let Ok(configs) = device.supported_input_configs() {
+            let mut min_rate = u32::MAX;
+            let mut max_rate = 0u32;
+            let mut any = false;
+            for range in configs {
+                any = true;
+                min_rate = min_rate.min(range.min_sample_rate());
+                max_rate = max_rate.max(range.max_sample_rate());
+            }
+            if any {
+                let unsupported_rate = max_rate
+                    .checked_add(1)
+                    .or_else(|| min_rate.checked_sub(1).filter(|&r| r > 0));
+                if let Some(rate) = unsupported_rate {
+                    assert!(
+                        HumCaptureHandle::create(None, rate, 1, 1024, 0)
+                            .is_err()
+                    );
+                }
+            }
+        }
     }
 
     #[test]
