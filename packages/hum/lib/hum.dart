@@ -35,6 +35,7 @@ export 'src/nodes/analysis/autocorrelation.dart';
 export 'src/nodes/analysis/meter.dart';
 export 'src/nodes/analysis/meter_ballistics.dart';
 export 'src/nodes/analysis/pitch_detector.dart';
+export 'src/nodes/analysis/spectrum_analyser.dart';
 export 'src/nodes/composite/clap.dart';
 export 'src/nodes/composite/hihat.dart';
 export 'src/nodes/composite/kick.dart';

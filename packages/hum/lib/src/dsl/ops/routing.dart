@@ -92,6 +92,31 @@ Signal mix(List<ChannelOut> inputs) {
 /// `setGraph(root: out, taps: [meter])`.
 Stage meter() => Stage.channels((ch) => Meter(inputs: ch));
 
+/// Pass-through FFT [SpectrumAnalyser] stage.
+///
+/// Preserves all input channels while analysing their mono mixdown. Pair with
+/// [tap] to capture the [SpectrumAnalyser] node mid-chain:
+/// ```dart
+/// SpectrumAnalyser? sa;
+/// final graph = sine(440) >> pan(0.0) >> spectrum() >> tap<SpectrumAnalyser>((n) => sa = n) >>> out;
+/// ```
+///
+/// When building graphs with node references instead of a DSL pipe, you can
+/// also attach a [SpectrumAnalyser] without splicing it inline via
+/// `setGraph(root: out, taps: [analyser])`.
+Stage spectrum({
+  int fftSize = 1024,
+  int? hopSize,
+  WindowFunction window = .hann,
+}) => Stage.channels(
+  (ch) => SpectrumAnalyser(
+    inputs: ch,
+    fftSize: fftSize,
+    hopSize: hopSize,
+    window: window,
+  ),
+);
+
 /// Pass-through [Stage] that invokes [onNode] with the upstream [AudioNode]
 /// of type [T] as a signal flows through a pipe.
 ///
