@@ -1,5 +1,10 @@
 ## 0.1.8
-* `WindowFunction` enum and some helpers for filling windows with common window functions in `utils/window.dart`.
+* `WindowFunction` enum and helpers for filling/applying common window functions in `utils/window.dart`.
+* `Fft` (`utils/fft.dart`): zero-allocation Radix-2 Cooley-Tukey FFT (`forward`, `forwardReal`, `inverse`, `magnitudes`, `powerSpectrum`) plus `SpectralFramer` helper for shared STFT ring/hop framing.
+* New analysis nodes:
+  * `SpectrumAnalyser`: pass-through windowed FFT magnitude telemetry, with `SpectrumBallistics` for log-frequency band mapping, tilt, smoothing, and peak-hold.
+  * `ChromaAnalyser`: 12-bin Pitch Class Profile telemetry with parabolic peak refinement, bass register tracking, and host-side `ChromaChordMatcher` for chord and inversion identification.
+  * `OnsetDetector`: real-time transient detector with `.energy`, `.spectralFlux`, `.hfc`, and `.hybrid` modes (using log-compressed SuperFlux), audio-rate `trigger` outlet, and transport-stamped `OnsetReading` (`beatOffsetMs`).
 
 ## 0.1.7
 * `AudioBus`: system for sending and receiving signals across block boundaries for e.g. feedback loops. Write to a `BusSend` and read from `BusReceive` (with the same bus ID) in different parts of the graph.
