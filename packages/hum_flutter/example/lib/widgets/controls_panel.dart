@@ -97,27 +97,7 @@ class const ControlsPanel({
             ),
           ),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 52,
-            child: SpectrumWidget(
-              channel: spectrumChannel,
-              ballistics: const SpectrumBallisticsConfig(
-                bandCount: 32,
-                minFrequency: 40.0,
-                maxFrequency: 16000.0,
-                minDb: -66.0,
-                tiltDbPerOctave: 3.0,
-              ),
-              style: SpectrumStyle(
-                backgroundColour: scheme.surfaceContainerHighest,
-                lowColour: scheme.primary,
-                midColour: scheme.tertiary,
-                highColour: scheme.error,
-                peakHoldColour: scheme.onSurface,
-                showGrid: true,
-              ),
-            ),
-          ),
+          _SpectrumRow(channel: spectrumChannel),
           const Divider(height: 24),
           Row(
             children: [
@@ -309,6 +289,73 @@ class const _ParamSlider({
           ),
         ),
       ],
+    );
+  }
+}
+
+class const _SpectrumRow({
+  required final TelemetryChannel<SpectrumReading>? channel,
+}) extends StatefulWidget {
+  @override
+  State<_SpectrumRow> createState() => _SpectrumRowState();
+}
+
+class _SpectrumRowState extends State<_SpectrumRow> {
+  SpectrumRenderMode _mode = .bars;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isBars = _mode == .bars;
+
+    return SizedBox(
+      height: 52,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: SpectrumWidget(
+              channel: widget.channel,
+              ballistics: const SpectrumBallisticsConfig(
+                bandCount: 32,
+                minFrequency: 40.0,
+                maxFrequency: 16000.0,
+                minDb: -66.0,
+                tiltDbPerOctave: 3.0,
+              ),
+              style: SpectrumStyle(
+                backgroundColour: scheme.surfaceContainerHighest,
+                lowColour: scheme.primary,
+                midColour: scheme.tertiary,
+                highColour: scheme.error,
+                peakHoldColour: scheme.onSurface,
+                mode: _mode,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 2,
+            left: 2,
+            child: Tooltip(
+              message: isBars ? 'Switch to curve' : 'Switch to bars',
+              child: Material(
+                type: .transparency,
+                child: InkWell(
+                  borderRadius: .circular(4),
+                  onTap: () => setState(() => _mode = isBars ? .curve : .bars),
+                  child: Padding(
+                    padding: const .all(3),
+                    child: Icon(
+                      isBars ? Icons.show_chart : Icons.bar_chart,
+                      size: 14,
+                      color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
