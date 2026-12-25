@@ -9,6 +9,7 @@ class const ControlsPanel({
   required final HumAudioController audio,
   required final SequencerState state,
   required final TelemetryChannel<MeterReading>? meterChannel,
+  required final TelemetryChannel<SpectrumReading>? spectrumChannel,
   required final VoidCallback onTogglePlay,
   required final VoidCallback onRandomizeSettings,
   required final VoidCallback onChanged,
@@ -92,6 +93,28 @@ class const ControlsPanel({
               style: MeterStyle(
                 backgroundColour: scheme.surfaceContainerHighest,
                 peakHoldColour: scheme.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 52,
+            child: SpectrumWidget(
+              channel: spectrumChannel,
+              ballistics: const SpectrumBallisticsConfig(
+                bandCount: 32,
+                minFrequency: 40.0,
+                maxFrequency: 16000.0,
+                minDb: -66.0,
+                tiltDbPerOctave: 3.0,
+              ),
+              style: SpectrumStyle(
+                backgroundColour: scheme.surfaceContainerHighest,
+                lowColour: scheme.primary,
+                midColour: scheme.tertiary,
+                highColour: scheme.error,
+                peakHoldColour: scheme.onSurface,
+                showGrid: true,
               ),
             ),
           ),

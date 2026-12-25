@@ -140,6 +140,10 @@ class SequencerState {
   /// stereo [MeterWidget].
   Meter? masterMeter;
 
+  /// Most recently constructed master output [SpectrumAnalyser], used to drive
+  /// the live [SpectrumWidget].
+  SpectrumAnalyser? masterSpectrum;
+
   List<Note> get notes =>
       scalePattern.at(.parse(rootKey)).take(numNotes).toList();
 
@@ -445,13 +449,20 @@ class SequencerState {
       right: limited.right,
     );
 
+    final spectrum = masterSpectrum = SpectrumAnalyser.stereo(
+      left: meter.left,
+      right: meter.right,
+      fftSize: 2048,
+      hopSize: 512,
+    );
+
     final outCh = session.outputChannels;
     final channels = outCh <= 1
-        ? [meter.left]
+        ? [spectrum.left]
         : [
-            meter.left,
-            meter.right,
-            for (int c = 2; c < outCh; c++) meter.left,
+            spectrum.left,
+            spectrum.right,
+            for (int c = 2; c < outCh; c++) spectrum.left,
           ];
     return Out(channels: channels);
   }

@@ -82,17 +82,22 @@ class _SequencerPageState extends State<SequencerPage> {
         final wide = MediaQuery.sizeOf(context).width >= 780;
         final seq = _state.playheadSequencer;
         final meter = _state.masterMeter;
+        final spectrum = _state.masterSpectrum;
         final playheadChannel = _audio.isPlaying && seq != null
             ? _audio.telemetryOf(seq)
             : null;
         final meterChannel = _audio.isPlaying && meter != null
             ? _audio.telemetryOf(meter)
             : null;
+        final spectrumChannel = _audio.isPlaying && spectrum != null
+            ? _audio.telemetryOf(spectrum)
+            : null;
 
         final controls = ControlsPanel(
           audio: _audio,
           state: _state,
           meterChannel: meterChannel,
+          spectrumChannel: spectrumChannel,
           onTogglePlay: _togglePlay,
           onRandomizeSettings: () {
             _state.randomizeSettings();
